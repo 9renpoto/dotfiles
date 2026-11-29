@@ -223,6 +223,15 @@ func TestDeployment(t *testing.T) {
 			t.Fatalf("%s does not match shared user-wide instructions", target)
 		}
 	}
+	const syncSkill = ".agents/skills/sync-agents-md/SKILL.md"
+	sharedSkill := read(t, filepath.Join(root, "home", syncSkill))
+	for _, target := range []string{syncSkill, ".gemini/config/skills/sync-agents-md/SKILL.md"} {
+		t.Run("deploy/"+target, func(t *testing.T) {
+			if !bytes.Equal(read(t, filepath.Join(home, target)), sharedSkill) {
+				t.Fatalf("%s does not match the shared skill", target)
+			}
+		})
+	}
 	if runtime.GOOS != "windows" {
 		contains(t, filepath.Join(home, ".gitconfig"), "~/.config/git/config")
 		info, err := os.Stat(filepath.Join(home, ".config/alloy/config.env"))
