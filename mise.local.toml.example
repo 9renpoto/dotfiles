@@ -4,6 +4,3 @@
 email = "you@example.com"
 ghq_root = "~/src"
 editor = "nvim"
-grafana_url = ""
-grafana_username = ""
-grafana_api_key = ""

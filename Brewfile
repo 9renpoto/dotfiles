@@ -1,5 +1,4 @@
 tap '9renpoto/tap'
-tap 'grafana/grafana'
 tap 'songmu/tap'
 
 cask '1password'
@@ -42,7 +41,6 @@ brew 'ghq'
 brew 'gibo'
 brew 'git'
 brew 'gitleaks'
-brew 'grafana/grafana/alloy'
 brew 'herdr'
 brew 'jq'
 brew 'mdbook'

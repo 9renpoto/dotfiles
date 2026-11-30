@@ -4,9 +4,6 @@ min_version = "2026.10.19"
 email = ""
 ghq_root = "~/src"
 editor = "nvim"
-grafana_url = ""
-grafana_username = ""
-grafana_api_key = ""
 
 [settings]
 cargo.binstall = false
@@ -30,9 +27,6 @@ codex = "latest"
 "~/.codex/AGENTS.md" = { source = "home/.agents/AGENTS.md", mode = "copy" }
 "~/.config/alacritty/alacritty.toml" = { source = "home/.config/alacritty/alacritty.toml", mode = "copy" }
 "~/.config/alacritty/dracula.toml" = { source = "home/.config/alacritty/dracula.toml", mode = "copy" }
-"~/.config/alloy/config.alloy" = { source = "home/.config/alloy/config.alloy", mode = "copy" }
-"~/.config/alloy/config.env" = { source = "home/.config/alloy/config.env.tera", mode = "template", permissions = "0600" }
-"~/.config/alloy/extra-args.txt" = { source = "home/.config/alloy/extra-args.txt", mode = "copy" }
 "~/.config/fish/config.fish" = { source = "home/.config/fish/config.fish", mode = "copy" }
 "~/.config/fish/fish_plugins" = { source = "home/.config/fish/fish_plugins", mode = "copy" }
 "~/.config/ghostty/config" = { source = "home/.config/ghostty/config", mode = "copy" }
