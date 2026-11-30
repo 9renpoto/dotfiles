@@ -70,20 +70,14 @@ Homebrew パッケージは `Brewfile`、Windows パッケージは
 
 ### Local configuration and secrets
 
-Rotate Grafana credentials with their providers and configure the
-new values; setup does not import existing credentials or local settings.
-Copy `mise.local.toml.example` to `mise.local.toml`, then `chmod 600 mise.local.toml`
-on Unix. Use your Windows account's private checkout and restrict access with
-Windows ACLs. This file is ignored by Git and must not be committed or copied
-into a shared container. Grafana output files use mode 0600 on
-Unix; mise does not enforce POSIX permissions on Windows.
+Copy `mise.local.toml.example` to `mise.local.toml` and set machine-local
+values, including Git email and ghq root, under `[vars]`. Restrict access with
+`chmod 600 mise.local.toml` on Unix or with Windows ACLs. Git ignores this file.
+Keep it in your private checkout.
 
-Environment variable `GRAFANA_CLOUD_API_KEY` can override
-the local keys. Missing optional keys produce empty configuration values.
-Other values, including Git email, ghq root and Grafana endpoint, live under
-`[vars]`. Templates use Tera, with `os()` for branching. Target variants select
-Biome's standard path on each OS. Use `mise.work.toml` and `mise -E work ...`
-for profiles; `mise.local.toml` overrides shared defaults.
+Templates use Tera, with `os()` for branching. Target variants select Biome's
+standard path on each OS. Use `mise.work.toml` and `mise -E work ...` for
+profiles. `mise.local.toml` overrides shared defaults.
 
 ### Daily use
 
@@ -120,9 +114,14 @@ recorded by this setup are eligible for removal. Personal Codex skills live in
 <details>
 <summary>日本語</summary>
 
-端末固有の値と新しく発行した認証情報は `mise.local.toml` の `[vars]` に設定します。
-このファイルはコミットせず、Unix では権限を 0600 にします。
-`GRAFANA_CLOUD_API_KEY` はローカルのキーを上書きできます。
+`mise.local.toml.example` を `mise.local.toml` にコピーし、Git のメールアドレスや
+ghq のルートなど端末固有の値を `[vars]` に設定します。Unix では
+`chmod 600 mise.local.toml`、Windows では ACL でアクセスを制限します。
+このファイルは Git の管理外にあり、自分だけが使うチェックアウトに保管します。
+
+テンプレートは Tera を使い、`os()` で条件分岐します。Biome の配置先は OS の
+標準パスに切り替わります。プロファイルには `mise.work.toml` と
+`mise -E work ...` を使います。`mise.local.toml` は共通の既定値を上書きします。
 設定元の `home/` を編集し、チェックアウト内で `mise run apply` を実行します。
 配置先の直接編集は次回の適用で上書きされる可能性があります。
 競合は確認してから必要に応じて `mise dot apply --force` で解消します。
@@ -141,8 +140,8 @@ mise run check
 hk check --all
 ```
 
-`mise run check` deploys into a temporary home, verifies idempotency, secret
-permissions and Git/Biome output without installing packages or executing
+`mise run check` deploys into a temporary home, verifies idempotency and
+Git/Biome output without installing packages or executing
 integration scripts. CI runs this same check.
 
 The devcontainer provides an Ubuntu base with Homebrew for manually testing
@@ -153,7 +152,7 @@ Run `mise run check` to validate deployment in a temporary home.
 
 The shared hk settings live in `home/.config/hk/config.pkl`; install its global
 launcher with `mise exec cargo:hk -- hk install --global --mise` (Git 2.54+).
-macOS runner and monitoring setup is documented in
+macOS runner setup is documented in
 [the runner guide](docs/macos-self-hosted-runner.md).
 
 The decision to migrate workstation automation to Go and publish Octocov
@@ -169,7 +168,9 @@ remains tracked in the coverage migration issue.
 
 変更は独立してレビューできる単位に分け、Conventional Commits を使います。
 提出前に `mise run check` と `hk check --all` を実行してください。
-現在のテストは一時ホームへの設定配置を検証し、パッケージ導入や統合処理は実行しません。
+現在のテストは一時ホームへの設定配置、再実行時の冪等性、Git と Biome の出力を
+検証します。パッケージ導入や統合処理は実行しません。
+macOS ランナーのセットアップは [ランナーガイド](docs/macos-self-hosted-runner.md) を参照してください。
 Go への移行と Octocov・GitHub Pages の採用方針は ADR 0001 に記録しています。
 Go テストへの移行後、CI はカバレッジを artifact と Octocov の Job Summary に記録します。
 badge 公開はカバレッジ移行 Issue で追跡します。

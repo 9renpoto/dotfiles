@@ -166,7 +166,7 @@ func TestDeployment(t *testing.T) {
 			}
 		})
 	}
-	env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+root+string(os.PathListSeparator)+home, "GRAFANA_CLOUD_API_KEY=test-token '$HOME $(false)")
+	env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+root+string(os.PathListSeparator)+home)
 	applyOutput := command(t, root, env, "mise", "dot", "apply")
 	biome := filepath.Join(home, ".config/biome/biome.json")
 	if runtime.GOOS == "darwin" {
@@ -209,7 +209,9 @@ func TestDeployment(t *testing.T) {
 	if config.Formatter.IndentWidth != 2 {
 		t.Fatal("unexpected indent width")
 	}
-	contains(t, filepath.Join(home, ".config/alloy/config.env"), "test-token")
+	if _, err := os.Stat(filepath.Join(home, ".config/alloy")); !os.IsNotExist(err) {
+		t.Fatalf("Alloy configuration should not be deployed: %v", err)
+	}
 	sharedInstructions := read(t, filepath.Join(root, "home/.agents/AGENTS.md"))
 	lowerInstructions := strings.ToLower(string(sharedInstructions))
 	for _, forbidden := range []string{"codex", "antigravity"} {
@@ -234,14 +236,6 @@ func TestDeployment(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" {
 		contains(t, filepath.Join(home, ".gitconfig"), "~/.config/git/config")
-		info, err := os.Stat(filepath.Join(home, ".config/alloy/config.env"))
-		if err != nil || info.Mode().Perm() != 0600 {
-			t.Fatal("secret permissions", err)
-		}
-		value := command(t, root, env, "sh", "-c", `. "$1"; printf %s "$GRAFANA_CLOUD_API_KEY"`, "sh", filepath.Join(home, ".config/alloy/config.env"))
-		if value != "test-token '$HOME $(false)" {
-			t.Fatal("secret shell round trip failed")
-		}
 	}
 	before := map[string][]byte{}
 	err := filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
