@@ -127,60 +127,14 @@ func TestInstallProfilesIsIdempotentAndPreservesCustomizedFiles(t *testing.T) {
 	}
 }
 
-func TestSyncWslGhqRoot(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		failAt      string
-		convert     string
-		wantWarning string
-	}{
-		{name: "success", convert: "/mnt/c/user/ghq root\n"},
-		{name: "wsl missing", failAt: "lookup", wantWarning: "WSL was not found"},
-		{name: "conversion fails", failAt: "convert", wantWarning: "Could not convert"},
-		{name: "mkdir fails", failAt: "mkdir", convert: "/mnt/c/ghq\n", wantWarning: "Could not create"},
-		{name: "git fails", failAt: "git", convert: "/mnt/c/ghq\n", wantWarning: "Git was not available"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var calls [][]string
-			var output strings.Builder
-			lookup := func(string) error {
-				if tc.failAt == "lookup" {
-					return os.ErrNotExist
-				}
-				return nil
-			}
-			run := func(_ context.Context, name string, args ...string) ([]byte, error) {
-				call := append([]string{name}, args...)
-				calls = append(calls, call)
-				if (tc.failAt == "convert" && len(args) > 1 && args[1] == "wslpath") || (tc.failAt == "mkdir" && len(args) > 1 && args[1] == "mkdir") || (tc.failAt == "git" && len(args) > 1 && args[1] == "git") {
-					return nil, os.ErrNotExist
-				}
-				if len(args) > 1 && args[1] == "wslpath" {
-					return []byte(tc.convert), nil
-				}
-				return nil, nil
-			}
-			if err := SyncWslGhqRoot(context.Background(), `C:\Users\Test\ghq root`, lookup, run, &output); err != nil {
-				t.Fatal(err)
-			}
-			if tc.wantWarning != "" && !strings.Contains(output.String(), tc.wantWarning) {
-				t.Fatalf("output = %q", output.String())
-			}
-			if tc.wantWarning == "" && (len(calls) != 3 || calls[1][4] != "/mnt/c/user/ghq root" || calls[2][6] != "/mnt/c/user/ghq root") {
-				t.Fatalf("calls = %#v", calls)
-			}
-		})
-	}
-}
-
 func TestInitializeHonorsSkipFlagsAndPersistsGhqRoot(t *testing.T) {
 	for _, tc := range []struct {
 		name                    string
 		skipPackages, skipApply bool
 		want                    []string
 	}{
-		{name: "full", want: []string{"mise trust", "mise config", "winget.exe import", "refresh", "mise bootstrap", "wsl.exe --exec wslpath"}},
-		{name: "skip packages", skipPackages: true, want: []string{"mise trust", "mise config", "mise bootstrap", "wsl.exe --exec wslpath"}},
+		{name: "full", want: []string{"mise trust", "mise config", "winget.exe import", "refresh", "mise bootstrap"}},
+		{name: "skip packages", skipPackages: true, want: []string{"mise trust", "mise config", "mise bootstrap"}},
 		{name: "skip apply", skipApply: true, want: []string{"mise trust", "mise config", "winget.exe import", "refresh"}},
 		{name: "skip both", skipPackages: true, skipApply: true, want: []string{"mise trust", "mise config"}},
 	} {
@@ -193,13 +147,10 @@ func TestInitializeHonorsSkipFlagsAndPersistsGhqRoot(t *testing.T) {
 			var calls []string
 			run := func(_ context.Context, name string, args ...string) ([]byte, error) {
 				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
-				if name == "wsl.exe" && len(args) > 1 && args[1] == "wslpath" {
-					return []byte("/mnt/c/ghq\n"), nil
-				}
 				return nil, nil
 			}
 			refresh := func(context.Context) error { calls = append(calls, "refresh"); return nil }
-			err := RunInitialize(context.Background(), InitializeOptions{Checkout: root, GhqRoot: filepath.Join(home, "ghq root"), SkipPackages: tc.skipPackages, SkipApply: tc.skipApply}, home, func(string) error { return nil }, run, refresh, &strings.Builder{})
+			err := RunInitialize(context.Background(), InitializeOptions{Checkout: root, GhqRoot: filepath.Join(home, "ghq root"), SkipPackages: tc.skipPackages, SkipApply: tc.skipApply}, home, func(string) error { return nil }, run, refresh)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -215,9 +166,56 @@ func TestInitializeHonorsSkipFlagsAndPersistsGhqRoot(t *testing.T) {
 					t.Errorf("missing %q in calls %v", want, calls)
 				}
 			}
+			for _, got := range calls {
+				if strings.HasPrefix(got, "wsl.exe") {
+					t.Errorf("unexpected wsl.exe call in %v", calls)
+				}
+			}
 			if !strings.Contains(calls[1], filepath.Join(root, "mise.local.toml")) {
 				t.Fatalf("mise config did not use local config: %v", calls)
 			}
 		})
+	}
+}
+
+func TestInitializeUsesDefaultGhqRootWithoutWritingLocalConfig(t *testing.T) {
+	root := t.TempDir()
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "winget-packages.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+		return nil, nil
+	}
+	refresh := func(context.Context) error { calls = append(calls, "refresh"); return nil }
+	err := RunInitialize(context.Background(), InitializeOptions{Checkout: root, GhqRoot: "", SkipPackages: false, SkipApply: false}, home, func(string) error { return nil }, run, refresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(home, "src"))
+	if err != nil || !info.IsDir() {
+		t.Fatalf("expected default ghq root directory to exist: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "mise.local.toml")); !os.IsNotExist(err) {
+		t.Fatalf("expected mise.local.toml not to be created, got err=%v", err)
+	}
+	for _, want := range []string{"mise trust", "winget.exe import", "refresh", "mise bootstrap"} {
+		found := false
+		for _, got := range calls {
+			if strings.HasPrefix(got, want) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("missing %q in calls %v", want, calls)
+		}
+	}
+	for _, got := range calls {
+		if strings.HasPrefix(got, "mise config") || strings.HasPrefix(got, "wsl.exe") {
+			t.Errorf("unexpected call %q in %v", got, calls)
+		}
 	}
 }

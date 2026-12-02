@@ -60,9 +60,6 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 		}
 		return command(ctx, "git", "config", "--global", "--replace-all", "include.path", "~/.config/git/config")
 	}
-	if len(args) == 3 && args[0] == "windows-wsl-ghq" && args[1] == "--root" {
-		return syncWslGhqRoot(ctx, args[2], stdout)
-	}
 	if len(args) > 0 && args[0] == "windows-init" {
 		return runWindowsInitialize(ctx, root, args[1:], stdout)
 	}
@@ -70,7 +67,7 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 		return setupMacOSRunner(ctx, args[1:], stdout)
 	}
 	if len(args) != 1 || args[0] != "packages" {
-		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|windows-wsl-ghq --root PATH|packages}")
+		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|packages}")
 	}
 	if runtime.GOOS == "windows" {
 		manifest := filepath.Join(root, "winget-packages.json")
@@ -151,7 +148,7 @@ func runWindowsInitialize(ctx context.Context, root string, args []string, outpu
 	if err != nil {
 		return err
 	}
-	return dotwindows.RunInitialize(ctx, options, home, func(name string) error { _, err := exec.LookPath(name); return err }, run, func(ctx context.Context) error { return refreshWindowsPath(ctx, run) }, output)
+	return dotwindows.RunInitialize(ctx, options, home, func(name string) error { _, err := exec.LookPath(name); return err }, run, func(ctx context.Context) error { return refreshWindowsPath(ctx, run) })
 }
 
 func refreshWindowsPath(ctx context.Context, run dotwindows.Runner) error {
@@ -169,13 +166,6 @@ func refreshWindowsPath(ctx context.Context, run dotwindows.Runner) error {
 	}
 	merged := dotwindows.MergePathEntries(paths.Machine, paths.User, os.Getenv("PATH"), string(os.PathListSeparator))
 	return os.Setenv("PATH", strings.Join(merged, string(os.PathListSeparator)))
-}
-
-func syncWslGhqRoot(ctx context.Context, root string, output io.Writer) error {
-	return dotwindows.SyncWslGhqRoot(ctx, root, func(name string) error { _, err := exec.LookPath(name); return err }, func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
-		return cmd.CombinedOutput()
-	}, output)
 }
 
 func installWindowsProfiles(documents string, output io.Writer) error {
