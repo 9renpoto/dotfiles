@@ -33,10 +33,12 @@ mise trust
 
 On Windows, install mise (`winget install --id jdx.mise --exact`) and run
 `./initialize.ps1` from PowerShell. The wrapper refreshes PATH after package
-installation, installs the PowerShell 5.1/7 shared-profile loaders without
-replacing custom profiles, and synchronizes the ghq root with the default WSL
-distribution. The ghq root is saved in `mise.local.toml`, preserving other local
-values, so ordinary `mise run apply` keeps using it. Options: `-SkipPackages`, `-SkipApply`, `-GhqRoot D:\src`.
+installation and installs the PowerShell 5.1/7 shared-profile loaders without
+replacing custom profiles. By default, Windows and WSL each use their own
+native `~/src` (`mise.toml`'s default `ghq_root = "~/src"`). Passing
+`-GhqRoot D:\src` writes `vars.ghq_root` to `mise.local.toml` only when
+explicitly specified (for a checkout not shared with Unix/WSL), preserving other
+local values. Options: `-SkipPackages`, `-SkipApply`, `-GhqRoot D:\src`.
 
 `mise bootstrap` installs Homebrew packages from `Brewfile` through a pre-packages
 hook (or imports `winget-packages.json` on Windows) and natively manages
@@ -59,7 +61,10 @@ mise は公式インストーラーで導入します（`Brewfile` では管理�
 Rust は Homebrew の `rustup` で導入します。
 設定とパッケージ一覧を確認し、ローカル設定を用意してから `mise trust` と
 `./initialize.sh` を実行します。Windows は PowerShell から `./initialize.ps1` を
-実行します。既存の PowerShell プロファイルは保持されます。
+実行します。既存の PowerShell プロファイルは保持されます。Windows と WSL は
+既定でそれぞれネイティブの `~/src`（`mise.toml` の既定値 `ghq_root = "~/src"`）を
+使用し、`-GhqRoot D:\src` を明示指定した場合のみ `mise.local.toml` に
+`vars.ghq_root` を保存します（Unix/WSL と共有しないチェックアウト向け）。
 Homebrew パッケージは `Brewfile`、Windows パッケージは
 `winget-packages.json` が管理元です。外部リポジトリの更新は
 `mise bootstrap --update` で明示的に行います。

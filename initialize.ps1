@@ -2,7 +2,7 @@
 param(
   [switch]$SkipPackages,
   [switch]$SkipApply,
-  [string]$GhqRoot = (Join-Path $HOME 'src')
+  [string]$GhqRoot
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -36,7 +36,8 @@ if ([version]::Parse($installedVersion) -lt [version]::Parse($minimumVersion)) {
 & mise trust
 if ($LASTEXITCODE -ne 0) { throw 'mise trust failed' }
 
-$arguments = @('exec', '--', 'go', 'run', './cmd/dotfiles', 'windows-init', '--ghq-root', $GhqRoot)
+$arguments = @('exec', '--', 'go', 'run', './cmd/dotfiles', 'windows-init')
+if ($GhqRoot) { $arguments += @('--ghq-root', $GhqRoot) }
 if ($SkipPackages) { $arguments += '--skip-packages' }
 if ($SkipApply) { $arguments += '--skip-apply' }
 & mise @arguments
