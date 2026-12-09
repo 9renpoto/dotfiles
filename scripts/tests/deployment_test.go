@@ -381,3 +381,56 @@ func TestPlatformSources(t *testing.T) {
 		}
 	})
 }
+
+func TestGitHubWorkflowAndDependabotConfig(t *testing.T) {
+	root := repository(t)
+	workflow := string(read(t, filepath.Join(root, ".github/workflows/mise-check.yml")))
+	parts := strings.SplitN(workflow, "\n  deploy-pages:\n", 2)
+	if len(parts) != 2 {
+		t.Fatal("mise-check.yml is missing deploy-pages job")
+	}
+	beforeDeploy, deployJob := parts[0], parts[1]
+
+	t.Run("workflow/validate_uploads_pages_artifact", func(t *testing.T) {
+		for _, want := range []string{
+			"pages_artifact_name: github-pages-${{ github.run_attempt }}",
+			"actions/upload-pages-artifact@",
+			"name: github-pages-${{ github.run_attempt }}",
+		} {
+			if !strings.Contains(beforeDeploy, want) {
+				t.Fatalf("validate job must contain %q", want)
+			}
+		}
+	})
+
+	t.Run("workflow/deploy_pages_deploys_only", func(t *testing.T) {
+		for _, forbidden := range []string{
+			"actions/upload-pages-artifact@",
+			"actions/download-artifact@",
+		} {
+			if strings.Contains(deployJob, forbidden) {
+				t.Fatalf("deploy-pages job must not contain %q", forbidden)
+			}
+		}
+		for _, want := range []string{
+			"group: pages",
+			"cancel-in-progress: false",
+			"artifact_name: ${{ needs.validate.outputs.pages_artifact_name }}",
+		} {
+			if !strings.Contains(deployJob, want) {
+				t.Fatalf("deploy-pages job must contain %q", want)
+			}
+		}
+	})
+
+	t.Run("dependabot/devcontainers_directory", func(t *testing.T) {
+		dependabot := string(read(t, filepath.Join(root, ".github/dependabot.yml")))
+		if strings.Contains(dependabot, `directory: "/.devcontainer"`) {
+			t.Fatal(`dependabot.yml must not set directory: "/.devcontainer" for devcontainers`)
+		}
+		want := "package-ecosystem: \"devcontainers\"\n    directory: \"/\""
+		if !strings.Contains(dependabot, want) {
+			t.Fatalf("dependabot.yml must contain %q", want)
+		}
+	})
+}
