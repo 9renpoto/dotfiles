@@ -20,6 +20,7 @@ cask 'google-chrome'
 cask 'obsidian'
 cask 'orbstack'
 cask 'raycast'
+cask 'rex-app'
 cask 'slack'
 
 brew 'actionlint'
