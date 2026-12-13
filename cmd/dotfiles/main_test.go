@@ -151,3 +151,39 @@ func TestGitCredentialsConfiguresAuthenticatedGitHubCLI(t *testing.T) {
 		t.Fatalf("gitCredentials() = %v, calls %q", err, calls)
 	}
 }
+
+func TestParseRexServerArgs(t *testing.T) {
+	t.Run("parses defaults", func(t *testing.T) {
+		opts, err := parseRexServerArgs(nil)
+		if err != nil {
+			t.Fatalf("parseRexServerArgs() error = %v", err)
+		}
+		if opts.User || len(opts.ExtraArgs) != 0 {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("parses user and passthrough args", func(t *testing.T) {
+		opts, err := parseRexServerArgs([]string{"--user", "--", "--tailscale", "--unknown-to-wrapper"})
+		if err != nil {
+			t.Fatalf("parseRexServerArgs() error = %v", err)
+		}
+		if !opts.User || !reflect.DeepEqual(opts.ExtraArgs, []string{"--tailscale", "--unknown-to-wrapper"}) {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("rejects unknown flag before separator", func(t *testing.T) {
+		if _, err := parseRexServerArgs([]string{"--bogus"}); err == nil {
+			t.Fatal("expected error for unknown flag")
+		}
+	})
+}
+
+func TestRunRexServerRejectsUnknownFlag(t *testing.T) {
+	err := run(context.Background(), []string{"rex-server", "--bogus"}, t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{},
+		func(context.Context, string, ...string) error { t.Fatal("unexpected command"); return nil })
+	if err == nil {
+		t.Fatal("expected error for unknown rex-server flag")
+	}
+}
