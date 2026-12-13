@@ -1,0 +1,7 @@
+-- Rex configuration file.
+--
+-- Deployed to ~/.config/rex/init.lua on Unix and %AppData%\rex\init.lua on Windows.
+-- Rex keeps its built-in defaults unless explicitly customized here.
+-- Validate and apply edits with:
+--   rex config check
+--   rex config reload

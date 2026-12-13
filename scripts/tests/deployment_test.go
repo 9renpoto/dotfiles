@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	dotrex "github.com/9renpoto/dotfiles/internal/rex"
 )
 
 func repository(t *testing.T) string {
@@ -212,6 +215,13 @@ func TestDeployment(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".config/alloy")); !os.IsNotExist(err) {
 		t.Fatalf("Alloy configuration should not be deployed: %v", err)
 	}
+	rexConfigTarget := filepath.Join(home, ".config/rex/init.lua")
+	if runtime.GOOS == "windows" {
+		rexConfigTarget = filepath.Join(home, "AppData/Roaming/rex/init.lua")
+	}
+	if !bytes.Equal(read(t, rexConfigTarget), read(t, filepath.Join(root, "home/.config/rex/init.lua"))) {
+		t.Fatalf("Rex config at %s does not match source", rexConfigTarget)
+	}
 	sharedInstructions := read(t, filepath.Join(root, "home/.agents/AGENTS.md"))
 	lowerInstructions := strings.ToLower(string(sharedInstructions))
 	for _, forbidden := range []string{"codex", "antigravity"} {
@@ -346,6 +356,38 @@ func TestBiomeConfig(t *testing.T) {
 	}
 	if format() != strings.ReplaceAll(sample, "  enabled", "\tenabled") {
 		t.Fatal("project override ignored")
+	}
+}
+
+func TestRexConfig(t *testing.T) {
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Skip("rex is not installed")
+	}
+	ctx := context.Background()
+	initLua := filepath.Join(repository(t), "home/.config/rex/init.lua")
+	report, err := dotrex.CheckConfigFile(ctx, initLua, nil)
+	if err != nil {
+		t.Fatalf("CheckConfigFile(%s) failed: %v", initLua, err)
+	}
+	if len(report.Diagnostics) != 0 || report.SettingsIncomplete || len(report.ResumeRules) == 0 {
+		t.Fatalf("unexpected Rex config check report: %+v", report)
+	}
+
+	temp := t.TempDir()
+	unknownSetting := filepath.Join(temp, "unknown-setting.lua")
+	if err := os.WriteFile(unknownSetting, []byte("rex.set(\"nonexistent.setting\", true)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dotrex.CheckConfigFile(ctx, unknownSetting, nil); err == nil {
+		t.Fatal("expected unknown rex.set key warning to fail CheckConfigFile")
+	}
+
+	typeMismatch := filepath.Join(temp, "type-mismatch.lua")
+	if err := os.WriteFile(typeMismatch, []byte("rex.set(\"resume.trust.codex\", 12345)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dotrex.CheckConfigFile(ctx, typeMismatch, nil); err == nil {
+		t.Fatal("expected rex.set type mismatch to fail CheckConfigFile")
 	}
 }
 

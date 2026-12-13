@@ -58,6 +58,15 @@ variants = [
   { os = "windows", target = "~/AppData/Roaming/biome/config/biome.json" },
 ]
 
+[dotfiles.rex]
+source = "home/.config/rex/init.lua"
+mode = "copy"
+variants = [
+  { os = "linux", target = "~/.config/rex/init.lua" },
+  { os = "macos", target = "~/.config/rex/init.lua" },
+  { os = "windows", target = "~/AppData/Roaming/rex/init.lua" },
+]
+
 [tasks.apply]
 description = "Deploy configuration and run platform integration"
 run = ["mise dot apply", "mise run integrate"]
