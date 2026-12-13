@@ -2,3 +2,10 @@ amends "package://github.com/jdx/hk/releases/download/v2.7.1/hk@2.7.1#/Config.pk
 
 // Shared checks are supplied by ~/.config/hk/config.pkl.
 min_hk_version = "2.7.1"
+
+steps {
+  ["rex-config"] = new {
+    glob = List("home/.config/rex/init.lua")
+    check = "go test ./scripts/tests -run '^TestRexConfig$'"
+  }
+}
