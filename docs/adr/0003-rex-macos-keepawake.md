@@ -16,7 +16,11 @@ Deploy the watcher script from `home/.config/rex/keepawake.sh` to
 `~/.config/rex/keepawake.sh` via `mise.toml`, and automatically install or
 reload the LaunchAgent on macOS during `mise run apply` (`dotfiles integrate`)
 when `rex` is installed. Provide `dotfiles rex-keepawake --status` and
-`--uninstall` for inspection and opt-out.
+`--uninstall` for inspection and opt-out. Running `--uninstall` persists an
+opt-out marker at `$XDG_STATE_HOME/mise-dotfiles/rex-keepawake-disabled`
+(default `~/.local/state/mise-dotfiles/rex-keepawake-disabled`) so routine
+`dotfiles integrate` runs respect the opt-out until `mise run rex-keepawake`
+explicitly re-enables it.
 
 In line with [ADR 0001](0001-go-automation-and-coverage.md), LaunchAgent plist
 rendering and `launchctl` management live in Go (`internal/rex`) with unit
@@ -41,7 +45,11 @@ macOS 専用の LaunchAgent（`com.9renpoto.dotfiles.rex-keepawake`）を起動�
 `~/.config/rex/keepawake.sh` に配置し、`rex` が導入済みの macOS 環境では
 `mise run apply`（`dotfiles integrate`）実行時に LaunchAgent の登録と再読込を
 自動で行います。状態確認と解除には `dotfiles rex-keepawake --status` および
-`--uninstall` を用意します。
+`--uninstall` を用意します。`--uninstall` を実行すると
+`$XDG_STATE_HOME/mise-dotfiles/rex-keepawake-disabled`（既定は
+`~/.local/state/mise-dotfiles/rex-keepawake-disabled`）にオプトアウト状態を
+保存し、通常の `dotfiles integrate` 実行時は `mise run rex-keepawake` で
+明示的に再有効化するまで自動登録をスキップします。
 
 [ADR 0001](0001-go-automation-and-coverage.md) の方針に沿い、LaunchAgent の
 plist 生成と `launchctl` 管理はユニットテスト可能な Go（`internal/rex`）に

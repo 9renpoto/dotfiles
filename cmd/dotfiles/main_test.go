@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	dotrex "github.com/9renpoto/dotfiles/internal/rex"
 )
 
 func TestRefreshWindowsPathPreservesUnicode(t *testing.T) {
@@ -309,8 +312,8 @@ func TestIntegrateRunsKeepAwakeSetupAfterSkills(t *testing.T) {
 			order = append(order, "sync-skills")
 			return nil
 		},
-		func(_ context.Context, args []string, _ io.Writer) error {
-			order = append(order, "rex-keepawake:"+strings.Join(args, " "))
+		func(_ context.Context, options dotrex.KeepAwakeOptions, _ io.Writer) error {
+			order = append(order, fmt.Sprintf("rex-keepawake:respect=%v,status=%v,uninstall=%v", options.RespectOptOut, options.Status, options.Uninstall))
 			return nil
 		},
 	)
@@ -321,7 +324,7 @@ func TestIntegrateRunsKeepAwakeSetupAfterSkills(t *testing.T) {
 		"command:gh auth status",
 		"command:gh auth setup-git",
 		"sync-skills",
-		"rex-keepawake:",
+		"rex-keepawake:respect=true,status=false,uninstall=false",
 	}
 	if !reflect.DeepEqual(order, want) {
 		t.Fatalf("order = %q, want %q", order, want)

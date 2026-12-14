@@ -322,8 +322,9 @@ func TestSetupKeepAwake(t *testing.T) {
 
 func TestUninstallKeepAwake(t *testing.T) {
 	t.Run("skips on non-darwin", func(t *testing.T) {
+		home := t.TempDir()
 		var out bytes.Buffer
-		err := UninstallKeepAwake(context.Background(), t.TempDir(), KeepAwakeDependencies{
+		err := UninstallKeepAwake(context.Background(), home, KeepAwakeDependencies{
 			GOOS: "linux",
 			UID:  501,
 			Run: func(context.Context, string, ...string) ([]byte, error) {
@@ -334,11 +335,15 @@ func TestUninstallKeepAwake(t *testing.T) {
 		if err != nil {
 			t.Fatalf("UninstallKeepAwake() error = %v, want nil", err)
 		}
+		if _, err := os.Stat(KeepAwakeDisabledPath(home, "")); !os.IsNotExist(err) {
+			t.Fatalf("expected no opt-out marker on non-darwin, stat err = %v", err)
+		}
 	})
 
 	t.Run("rejects root on darwin", func(t *testing.T) {
+		home := t.TempDir()
 		var out bytes.Buffer
-		err := UninstallKeepAwake(context.Background(), t.TempDir(), KeepAwakeDependencies{
+		err := UninstallKeepAwake(context.Background(), home, KeepAwakeDependencies{
 			GOOS: "darwin",
 			UID:  0,
 			Run: func(context.Context, string, ...string) ([]byte, error) {
@@ -349,10 +354,14 @@ func TestUninstallKeepAwake(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error for UID 0")
 		}
+		if _, err := os.Stat(KeepAwakeDisabledPath(home, "")); !os.IsNotExist(err) {
+			t.Fatalf("expected no opt-out marker on root failure, stat err = %v", err)
+		}
 	})
 
-	t.Run("boots out service and removes plist", func(t *testing.T) {
+	t.Run("boots out service, removes plist, and writes opt-out marker", func(t *testing.T) {
 		home := t.TempDir()
+		xdgState := t.TempDir()
 		plistPath := KeepAwakePlistPath(home)
 		if err := os.MkdirAll(filepath.Dir(plistPath), 0o755); err != nil {
 			t.Fatal(err)
@@ -363,8 +372,9 @@ func TestUninstallKeepAwake(t *testing.T) {
 		var calls [][]string
 		var out bytes.Buffer
 		err := UninstallKeepAwake(context.Background(), home, KeepAwakeDependencies{
-			GOOS: "darwin",
-			UID:  501,
+			GOOS:         "darwin",
+			UID:          501,
+			XDGStateHome: xdgState,
 			Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 				calls = append(calls, append([]string{name}, args...))
 				return nil, nil
@@ -375,6 +385,9 @@ func TestUninstallKeepAwake(t *testing.T) {
 		}
 		if _, err := os.Stat(plistPath); !os.IsNotExist(err) {
 			t.Fatalf("expected plist to be removed, stat err = %v", err)
+		}
+		if _, err := os.Stat(KeepAwakeDisabledPath(home, xdgState)); err != nil {
+			t.Fatalf("expected opt-out marker at %s: %v", KeepAwakeDisabledPath(home, xdgState), err)
 		}
 		want := [][]string{{"launchctl", "bootout", "gui/501/" + KeepAwakeLabel}}
 		if !reflect.DeepEqual(calls, want) {
@@ -436,14 +449,22 @@ func TestStatusKeepAwake(t *testing.T) {
 		if err != nil {
 			t.Fatalf("StatusKeepAwake() error = %v", err)
 		}
-		if !strings.Contains(out.String(), "installed") || !strings.Contains(out.String(), "loaded") {
-			t.Fatalf("output = %q, want installed and loaded status", out.String())
+		if !strings.Contains(out.String(), "installed") || !strings.Contains(out.String(), "loaded") || !strings.Contains(out.String(), "auto-setup enabled") {
+			t.Fatalf("output = %q, want installed, loaded, and auto-setup enabled status", out.String())
 		}
 	})
 
-	t.Run("reports missing plist and not loaded", func(t *testing.T) {
+	t.Run("reports missing plist, not loaded, and auto-setup disabled", func(t *testing.T) {
+		home := t.TempDir()
+		disabledPath := KeepAwakeDisabledPath(home, "")
+		if err := os.MkdirAll(filepath.Dir(disabledPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(disabledPath, []byte("disabled\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		var out bytes.Buffer
-		err := StatusKeepAwake(context.Background(), t.TempDir(), KeepAwakeDependencies{
+		err := StatusKeepAwake(context.Background(), home, KeepAwakeDependencies{
 			GOOS: "darwin",
 			UID:  501,
 			Run: func(context.Context, string, ...string) ([]byte, error) {
@@ -453,17 +474,99 @@ func TestStatusKeepAwake(t *testing.T) {
 		if err != nil {
 			t.Fatalf("StatusKeepAwake() error = %v", err)
 		}
-		if !strings.Contains(out.String(), "missing") || !strings.Contains(out.String(), "not loaded") {
-			t.Fatalf("output = %q, want missing and not loaded status", out.String())
+		if !strings.Contains(out.String(), "missing") || !strings.Contains(out.String(), "not loaded") || !strings.Contains(out.String(), "auto-setup disabled") {
+			t.Fatalf("output = %q, want missing, not loaded, and auto-setup disabled status", out.String())
 		}
 	})
 }
 
+func TestKeepAwakeDisabledPath(t *testing.T) {
+	home := filepath.Join(string(filepath.Separator), "tmp", "example-home")
+	if got, want := KeepAwakeDisabledPath(home, ""), filepath.Join(home, ".local", "state", "mise-dotfiles", "rex-keepawake-disabled"); got != want {
+		t.Fatalf("KeepAwakeDisabledPath(home, \"\") = %q, want %q", got, want)
+	}
+	xdg := filepath.Join(string(filepath.Separator), "tmp", "custom-state")
+	if got, want := KeepAwakeDisabledPath(home, xdg), filepath.Join(xdg, "mise-dotfiles", "rex-keepawake-disabled"); got != want {
+		t.Fatalf("KeepAwakeDisabledPath(home, xdg) = %q, want %q", got, want)
+	}
+}
+
 func TestManageKeepAwake(t *testing.T) {
 	t.Run("rejects conflicting flags", func(t *testing.T) {
-		err := ManageKeepAwake(context.Background(), KeepAwakeOptions{Status: true, Uninstall: true}, t.TempDir(), KeepAwakeDependencies{GOOS: "darwin", UID: 501}, &bytes.Buffer{})
-		if err == nil {
-			t.Fatal("expected error when both Status and Uninstall are set")
+		for _, opts := range []KeepAwakeOptions{
+			{Status: true, Uninstall: true},
+			{RespectOptOut: true, Status: true},
+			{RespectOptOut: true, Uninstall: true},
+		} {
+			if err := ManageKeepAwake(context.Background(), opts, t.TempDir(), KeepAwakeDependencies{GOOS: "darwin", UID: 501}, &bytes.Buffer{}); err == nil {
+				t.Fatalf("expected error for conflicting options %+v", opts)
+			}
+		}
+	})
+
+	t.Run("respects opt-out after uninstall and clears opt-out on explicit setup", func(t *testing.T) {
+		home := t.TempDir()
+		writeKeepAwakeScript(t, home)
+		var loaded bool
+		var calls [][]string
+		deps := KeepAwakeDependencies{
+			GOOS:   "darwin",
+			UID:    501,
+			Lookup: func(string) error { return nil },
+			Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+				calls = append(calls, append([]string{name}, args...))
+				if len(args) > 0 && args[0] == "print" && !loaded {
+					return nil, errors.New("not loaded")
+				}
+				if len(args) > 0 && args[0] == "bootstrap" {
+					loaded = true
+				}
+				if len(args) > 0 && args[0] == "bootout" {
+					loaded = false
+				}
+				return nil, nil
+			},
+		}
+
+		// Explicit uninstall writes opt-out marker.
+		if err := ManageKeepAwake(context.Background(), KeepAwakeOptions{Uninstall: true}, home, deps, &bytes.Buffer{}); err != nil {
+			t.Fatalf("uninstall error = %v", err)
+		}
+		calls = nil
+
+		// Routine integrate call with RespectOptOut skips without touching launchctl or plist.
+		var out bytes.Buffer
+		if err := ManageKeepAwake(context.Background(), KeepAwakeOptions{RespectOptOut: true}, home, deps, &out); err != nil {
+			t.Fatalf("RespectOptOut error = %v", err)
+		}
+		if len(calls) != 0 {
+			t.Fatalf("expected no commands when opted out, got %q", calls)
+		}
+		if _, err := os.Stat(KeepAwakePlistPath(home)); !os.IsNotExist(err) {
+			t.Fatalf("expected plist to remain absent when opted out, stat err = %v", err)
+		}
+		if !strings.Contains(out.String(), "mise run rex-keepawake") {
+			t.Fatalf("output = %q, want re-enable instruction", out.String())
+		}
+
+		// Explicit setup clears opt-out marker and installs LaunchAgent.
+		if err := ManageKeepAwake(context.Background(), KeepAwakeOptions{}, home, deps, &bytes.Buffer{}); err != nil {
+			t.Fatalf("explicit setup error = %v", err)
+		}
+		if _, err := os.Stat(KeepAwakeDisabledPath(home, "")); !os.IsNotExist(err) {
+			t.Fatalf("expected opt-out marker to be removed on explicit setup, stat err = %v", err)
+		}
+		if _, err := os.Stat(KeepAwakePlistPath(home)); err != nil {
+			t.Fatalf("expected plist after explicit setup: %v", err)
+		}
+
+		// Subsequent RespectOptOut runs setup normally once marker is cleared.
+		calls = nil
+		if err := ManageKeepAwake(context.Background(), KeepAwakeOptions{RespectOptOut: true}, home, deps, &bytes.Buffer{}); err != nil {
+			t.Fatalf("RespectOptOut after re-enable error = %v", err)
+		}
+		if len(calls) == 0 {
+			t.Fatal("expected launchctl calls after opt-out was cleared")
 		}
 	})
 

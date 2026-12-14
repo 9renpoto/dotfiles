@@ -20,16 +20,18 @@ const (
 
 // KeepAwakeOptions selects the action for managing the macOS keep-awake LaunchAgent.
 type KeepAwakeOptions struct {
-	Uninstall bool
-	Status    bool
+	Uninstall     bool
+	Status        bool
+	RespectOptOut bool
 }
 
 // KeepAwakeDependencies injects platform checks and command execution for LaunchAgent management.
 type KeepAwakeDependencies struct {
-	GOOS   string
-	UID    int
-	Lookup func(string) error
-	Run    Runner
+	GOOS         string
+	UID          int
+	XDGStateHome string
+	Lookup       func(string) error
+	Run          Runner
 }
 
 // KeepAwakeScriptPath returns the deployed watcher script path under home.
@@ -45,6 +47,15 @@ func KeepAwakePlistPath(home string) string {
 // KeepAwakeLogPath returns the LaunchAgent standard error log path under home.
 func KeepAwakeLogPath(home string) string {
 	return filepath.Join(home, "Library", "Logs", "rex-keepawake.log")
+}
+
+// KeepAwakeDisabledPath returns the persistent opt-out marker path for macOS auto-setup.
+func KeepAwakeDisabledPath(home, xdgStateHome string) string {
+	state := xdgStateHome
+	if state == "" {
+		state = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(state, "mise-dotfiles", "rex-keepawake-disabled")
 }
 
 func xmlEscapeString(value string) (string, error) {
@@ -131,16 +142,38 @@ func validateDarwinUser(deps KeepAwakeDependencies, action string, output io.Wri
 	return true, nil
 }
 
+func clearKeepAwakeOptOut(home, xdgStateHome string) error {
+	if err := os.Remove(KeepAwakeDisabledPath(home, xdgStateHome)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 // ManageKeepAwake dispatches setup, status, or uninstall for the macOS Rex keep-awake LaunchAgent.
 func ManageKeepAwake(ctx context.Context, options KeepAwakeOptions, home string, deps KeepAwakeDependencies, output io.Writer) error {
 	if options.Status && options.Uninstall {
 		return fmt.Errorf("cannot combine --status and --uninstall")
+	}
+	if options.RespectOptOut && (options.Status || options.Uninstall) {
+		return fmt.Errorf("cannot combine opt-out respect with --status or --uninstall")
 	}
 	if options.Status {
 		return StatusKeepAwake(ctx, home, deps, output)
 	}
 	if options.Uninstall {
 		return UninstallKeepAwake(ctx, home, deps, output)
+	}
+	if options.RespectOptOut {
+		ok, err := validateDarwinUser(deps, "configure", output)
+		if !ok || err != nil {
+			return err
+		}
+		if _, err := os.Stat(KeepAwakeDisabledPath(home, deps.XDGStateHome)); err == nil {
+			fmt.Fprintln(output, "Rex keep-awake LaunchAgent is disabled; skipping setup (run 'mise run rex-keepawake' to re-enable).")
+			return nil
+		} else if !os.IsNotExist(err) {
+			return err
+		}
 	}
 	return SetupKeepAwake(ctx, home, deps, output)
 }
@@ -194,6 +227,9 @@ func SetupKeepAwake(ctx context.Context, home string, deps KeepAwakeDependencies
 		if err != nil {
 			return fmt.Errorf("launchctl kickstart failed: %w", err)
 		}
+		if err := clearKeepAwakeOptOut(home, deps.XDGStateHome); err != nil {
+			return err
+		}
 		fmt.Fprintf(output, "Reloaded Rex keep-awake LaunchAgent (%s).\n", KeepAwakeLabel)
 		return nil
 	}
@@ -220,6 +256,9 @@ func SetupKeepAwake(ctx context.Context, home string, deps KeepAwakeDependencies
 	if err != nil {
 		return fmt.Errorf("launchctl bootstrap failed: %w", err)
 	}
+	if err := clearKeepAwakeOptOut(home, deps.XDGStateHome); err != nil {
+		return err
+	}
 	fmt.Fprintf(output, "Configured Rex keep-awake LaunchAgent (%s).\n", KeepAwakeLabel)
 	return nil
 }
@@ -236,6 +275,13 @@ func UninstallKeepAwake(ctx context.Context, home string, deps KeepAwakeDependen
 
 	plistPath := KeepAwakePlistPath(home)
 	if err := os.Remove(plistPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	disabledPath := KeepAwakeDisabledPath(home, deps.XDGStateHome)
+	if err := os.MkdirAll(filepath.Dir(disabledPath), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(disabledPath, []byte("disabled\n"), 0o600); err != nil {
 		return err
 	}
 	fmt.Fprintf(output, "Removed Rex keep-awake LaunchAgent (%s).\n", KeepAwakeLabel)
@@ -256,12 +302,19 @@ func StatusKeepAwake(ctx context.Context, home string, deps KeepAwakeDependencie
 		return err
 	}
 
+	autoSetupState := "auto-setup enabled"
+	if _, err := os.Stat(KeepAwakeDisabledPath(home, deps.XDGStateHome)); err == nil {
+		autoSetupState = "auto-setup disabled"
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
 	run := keepAwakeRunner(deps.Run)
 	_, target := keepAwakeServiceTarget(deps.UID)
 	loadState := "not loaded"
 	if _, err := run(ctx, "launchctl", "print", target); err == nil {
 		loadState = "loaded"
 	}
-	fmt.Fprintf(output, "Rex keep-awake LaunchAgent (%s): plist %s (%s), service %s.\n", KeepAwakeLabel, plistState, plistPath, loadState)
+	fmt.Fprintf(output, "Rex keep-awake LaunchAgent (%s): plist %s (%s), service %s, %s.\n", KeepAwakeLabel, plistState, plistPath, loadState, autoSetupState)
 	return nil
 }

@@ -47,7 +47,7 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 		return syncSkills(ctx, root, stdout)
 	}
 	if len(args) == 1 && args[0] == "integrate" {
-		return integrate(ctx, root, stdout, command, exec.LookPath, syncSkills, setupRexKeepAwake)
+		return integrate(ctx, root, stdout, command, exec.LookPath, syncSkills, runRexKeepAwake)
 	}
 	if len(args) == 3 && args[0] == "windows-profiles" && args[1] == "--documents" {
 		return installWindowsProfiles(args[2], stdout)
@@ -189,22 +189,27 @@ func parseRexKeepAwakeArgs(args []string) (dotrex.KeepAwakeOptions, error) {
 	return options, nil
 }
 
-func setupRexKeepAwake(ctx context.Context, args []string, output io.Writer) error {
-	options, err := parseRexKeepAwakeArgs(args)
-	if err != nil {
-		return err
-	}
+func runRexKeepAwake(ctx context.Context, options dotrex.KeepAwakeOptions, output io.Writer) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 	deps := dotrex.KeepAwakeDependencies{
-		GOOS:   runtime.GOOS,
-		UID:    os.Geteuid(),
-		Lookup: lookPathExists,
-		Run:    combinedOutputRunner,
+		GOOS:         runtime.GOOS,
+		UID:          os.Geteuid(),
+		XDGStateHome: os.Getenv("XDG_STATE_HOME"),
+		Lookup:       lookPathExists,
+		Run:          combinedOutputRunner,
 	}
 	return dotrex.ManageKeepAwake(ctx, options, home, deps, output)
+}
+
+func setupRexKeepAwake(ctx context.Context, args []string, output io.Writer) error {
+	options, err := parseRexKeepAwakeArgs(args)
+	if err != nil {
+		return err
+	}
+	return runRexKeepAwake(ctx, options, output)
 }
 
 func integrate(
@@ -214,7 +219,7 @@ func integrate(
 	command commandRunner,
 	lookPath func(string) (string, error),
 	sync func(context.Context, string, io.Writer) error,
-	keepAwake func(context.Context, []string, io.Writer) error,
+	keepAwake func(context.Context, dotrex.KeepAwakeOptions, io.Writer) error,
 ) error {
 	if err := gitCredentials(ctx, stdout, command, lookPath); err != nil {
 		return err
@@ -222,7 +227,7 @@ func integrate(
 	if err := sync(ctx, root, stdout); err != nil {
 		return err
 	}
-	return keepAwake(ctx, nil, stdout)
+	return keepAwake(ctx, dotrex.KeepAwakeOptions{RespectOptOut: true}, stdout)
 }
 
 func runWindowsInitialize(ctx context.Context, root string, args []string, output io.Writer) error {
