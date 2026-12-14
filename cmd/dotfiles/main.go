@@ -47,10 +47,7 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 		return syncSkills(ctx, root, stdout)
 	}
 	if len(args) == 1 && args[0] == "integrate" {
-		if err := gitCredentials(ctx, stdout, command, exec.LookPath); err != nil {
-			return err
-		}
-		return syncSkills(ctx, root, stdout)
+		return integrate(ctx, root, stdout, command, exec.LookPath, syncSkills, runRexKeepAwake)
 	}
 	if len(args) == 3 && args[0] == "windows-profiles" && args[1] == "--documents" {
 		return installWindowsProfiles(args[2], stdout)
@@ -70,8 +67,11 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 	if len(args) > 0 && args[0] == "rex-server" {
 		return setupRexServer(ctx, args[1:], os.Stdin, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "rex-keepawake" {
+		return setupRexKeepAwake(ctx, args[1:], stdout)
+	}
 	if len(args) != 1 || args[0] != "packages" {
-		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|rex-server [--user] [-- SERVER-FLAG...]|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|packages}")
+		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|rex-server [--user] [-- SERVER-FLAG...]|rex-keepawake [--status|--uninstall]|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|packages}")
 	}
 	if runtime.GOOS == "windows" {
 		manifest := filepath.Join(root, "winget-packages.json")
@@ -138,6 +138,15 @@ func parseRexServerArgs(args []string) (dotrex.ServerOptions, error) {
 	return options, nil
 }
 
+func lookPathExists(name string) error {
+	_, err := exec.LookPath(name)
+	return err
+}
+
+func combinedOutputRunner(ctx context.Context, name string, commandArgs ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, name, commandArgs...).CombinedOutput()
+}
+
 func interactiveRunner(stdin io.Reader, stdout, stderr io.Writer) dotrex.Runner {
 	return func(ctx context.Context, name string, commandArgs ...string) ([]byte, error) {
 		command := exec.CommandContext(ctx, name, commandArgs...)
@@ -155,11 +164,70 @@ func setupRexServer(ctx context.Context, args []string, stdin io.Reader, stdout,
 	}
 	deps := dotrex.ServerDependencies{
 		GOOS:       runtime.GOOS,
-		Lookup:     func(name string) error { _, err := exec.LookPath(name); return err },
+		Lookup:     lookPathExists,
 		HasSystemd: dotrex.DefaultHasSystemd,
 		Run:        interactiveRunner(stdin, stdout, stderr),
 	}
 	return dotrex.SetupServer(ctx, options, deps, stdout)
+}
+
+func parseRexKeepAwakeArgs(args []string) (dotrex.KeepAwakeOptions, error) {
+	var options dotrex.KeepAwakeOptions
+	for _, arg := range args {
+		switch arg {
+		case "--status":
+			options.Status = true
+		case "--uninstall":
+			options.Uninstall = true
+		default:
+			return dotrex.KeepAwakeOptions{}, fmt.Errorf("unknown rex-keepawake argument %q", arg)
+		}
+	}
+	if options.Status && options.Uninstall {
+		return dotrex.KeepAwakeOptions{}, fmt.Errorf("cannot combine --status and --uninstall")
+	}
+	return options, nil
+}
+
+func runRexKeepAwake(ctx context.Context, options dotrex.KeepAwakeOptions, output io.Writer) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	deps := dotrex.KeepAwakeDependencies{
+		GOOS:         runtime.GOOS,
+		UID:          os.Geteuid(),
+		XDGStateHome: os.Getenv("XDG_STATE_HOME"),
+		Lookup:       lookPathExists,
+		Run:          combinedOutputRunner,
+	}
+	return dotrex.ManageKeepAwake(ctx, options, home, deps, output)
+}
+
+func setupRexKeepAwake(ctx context.Context, args []string, output io.Writer) error {
+	options, err := parseRexKeepAwakeArgs(args)
+	if err != nil {
+		return err
+	}
+	return runRexKeepAwake(ctx, options, output)
+}
+
+func integrate(
+	ctx context.Context,
+	root string,
+	stdout io.Writer,
+	command commandRunner,
+	lookPath func(string) (string, error),
+	sync func(context.Context, string, io.Writer) error,
+	keepAwake func(context.Context, dotrex.KeepAwakeOptions, io.Writer) error,
+) error {
+	if err := gitCredentials(ctx, stdout, command, lookPath); err != nil {
+		return err
+	}
+	if err := sync(ctx, root, stdout); err != nil {
+		return err
+	}
+	return keepAwake(ctx, dotrex.KeepAwakeOptions{RespectOptOut: true}, stdout)
 }
 
 func runWindowsInitialize(ctx context.Context, root string, args []string, output io.Writer) error {

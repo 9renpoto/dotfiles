@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: error
       - name: Check shell syntax
         run: |
-          sh -n initialize.sh devcontainer-setup.sh scripts/integrate.sh scripts/setup-git-credentials.sh
+          sh -n initialize.sh devcontainer-setup.sh scripts/integrate.sh scripts/setup-git-credentials.sh home/.config/rex/keepawake.sh
           bash -n scripts/sync-skills.sh
       - name: Stage coverage badge for GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

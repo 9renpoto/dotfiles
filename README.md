@@ -131,6 +131,23 @@ macOS (where `Brewfile` installs `Rex.app` with its bundled server). Run
 `rex terminfo setup` and `rex skill setup` directly when configuring terminal
 types, SSH guards, or agent hooks.
 
+On macOS, `home/.config/rex/keepawake.sh` deploys to `~/.config/rex/keepawake.sh`,
+and `mise run apply` (`mise run integrate`) automatically registers or reloads
+the `com.9renpoto.dotfiles.rex-keepawake` LaunchAgent when `rex` is installed.
+The agent holds `caffeinate -i` while at least one local Rex session exists
+(`rex ls --autostart=false --quiet`), preventing idle system sleep without
+blocking display sleep. Running `--uninstall` persists an opt-out marker at
+`$XDG_STATE_HOME/mise-dotfiles/rex-keepawake-disabled` (default
+`~/.local/state/mise-dotfiles/rex-keepawake-disabled`) so subsequent
+`mise run apply` runs keep it disabled; run `mise run rex-keepawake` to clear
+the marker and re-enable it:
+
+```sh
+mise run rex-keepawake
+go run ./cmd/dotfiles rex-keepawake --status
+go run ./cmd/dotfiles rex-keepawake --uninstall
+```
+
 <details>
 <summary>日本語</summary>
 
@@ -161,6 +178,23 @@ Rex の設定は `home/.config/rex/init.lua` に置き、Unix では
 `Rex.app` がサーバーを同梱する macOS ではスキップします。terminfo・SSH
 ガード・エージェントフックの設定は `rex terminfo setup` と `rex skill setup`
 を直接実行してください。
+
+macOS では `home/.config/rex/keepawake.sh` を `~/.config/rex/keepawake.sh` へ
+展開し、`rex` が導入済みの環境で `mise run apply`（`mise run integrate`）を
+実行すると LaunchAgent（`com.9renpoto.dotfiles.rex-keepawake`）を自動で
+登録・再読込します。ローカルに Rex セッションが 1 件以上存在する間
+（`rex ls --autostart=false --quiet`）`caffeinate -i` を維持し、ディスプレイの
+消灯は妨げずにアイドルスリープのみを抑止します。`--uninstall` を実行すると
+`$XDG_STATE_HOME/mise-dotfiles/rex-keepawake-disabled`（既定は
+`~/.local/state/mise-dotfiles/rex-keepawake-disabled`）にオプトアウト状態を
+保存し、以降の `mise run apply` でも無効状態を維持します。再有効化する場合は
+`mise run rex-keepawake` を実行してください。
+
+```sh
+mise run rex-keepawake
+go run ./cmd/dotfiles rex-keepawake --status
+go run ./cmd/dotfiles rex-keepawake --uninstall
+```
 
 </details>
 

@@ -222,6 +222,14 @@ func TestDeployment(t *testing.T) {
 	if !bytes.Equal(read(t, rexConfigTarget), read(t, filepath.Join(root, "home/.config/rex/init.lua"))) {
 		t.Fatalf("Rex config at %s does not match source", rexConfigTarget)
 	}
+	rexKeepAwakeTarget := filepath.Join(home, ".config/rex/keepawake.sh")
+	if runtime.GOOS == "darwin" {
+		if !bytes.Equal(read(t, rexKeepAwakeTarget), read(t, filepath.Join(root, "home/.config/rex/keepawake.sh"))) {
+			t.Fatalf("Rex keep-awake script at %s does not match source", rexKeepAwakeTarget)
+		}
+	} else if _, err := os.Stat(rexKeepAwakeTarget); !os.IsNotExist(err) {
+		t.Fatalf("Rex keep-awake script should not be deployed on %s: %v", runtime.GOOS, err)
+	}
 	sharedInstructions := read(t, filepath.Join(root, "home/.agents/AGENTS.md"))
 	lowerInstructions := strings.ToLower(string(sharedInstructions))
 	for _, forbidden := range []string{"codex", "antigravity"} {
