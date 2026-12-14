@@ -67,6 +67,13 @@ variants = [
   { os = "windows", target = "~/AppData/Roaming/rex/init.lua" },
 ]
 
+[dotfiles.rex-keepawake]
+source = "home/.config/rex/keepawake.sh"
+mode = "copy"
+variants = [
+  { os = "macos", target = "~/.config/rex/keepawake.sh" },
+]
+
 [tasks.apply]
 description = "Deploy configuration and run platform integration"
 run = ["mise dot apply", "mise run integrate"]
@@ -94,3 +101,7 @@ run_windows = "mise exec -- go run ./cmd/dotfiles packages"
 description = "Register the local Rex server when rex is installed"
 run = "mise exec -- go run ./cmd/dotfiles rex-server"
 run_windows = "mise exec -- go run ./cmd/dotfiles rex-server"
+
+[tasks.rex-keepawake]
+description = "Manage the macOS Rex keep-awake LaunchAgent"
+run = "mise exec -- go run ./cmd/dotfiles rex-keepawake"

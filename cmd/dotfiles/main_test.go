@@ -238,3 +238,92 @@ func TestInteractiveRunner(t *testing.T) {
 		}
 	})
 }
+
+func TestParseRexKeepAwakeArgs(t *testing.T) {
+	t.Run("parses defaults", func(t *testing.T) {
+		opts, err := parseRexKeepAwakeArgs(nil)
+		if err != nil {
+			t.Fatalf("parseRexKeepAwakeArgs() error = %v", err)
+		}
+		if opts.Status || opts.Uninstall {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("parses status", func(t *testing.T) {
+		opts, err := parseRexKeepAwakeArgs([]string{"--status"})
+		if err != nil {
+			t.Fatalf("parseRexKeepAwakeArgs() error = %v", err)
+		}
+		if !opts.Status || opts.Uninstall {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("parses uninstall", func(t *testing.T) {
+		opts, err := parseRexKeepAwakeArgs([]string{"--uninstall"})
+		if err != nil {
+			t.Fatalf("parseRexKeepAwakeArgs() error = %v", err)
+		}
+		if opts.Status || !opts.Uninstall {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("rejects unknown flag", func(t *testing.T) {
+		if _, err := parseRexKeepAwakeArgs([]string{"--bogus"}); err == nil {
+			t.Fatal("expected error for unknown flag")
+		}
+	})
+
+	t.Run("rejects combining status and uninstall", func(t *testing.T) {
+		if _, err := parseRexKeepAwakeArgs([]string{"--status", "--uninstall"}); err == nil {
+			t.Fatal("expected error when combining --status and --uninstall")
+		}
+	})
+}
+
+func TestRunRexKeepAwakeRejectsUnknownFlag(t *testing.T) {
+	err := run(context.Background(), []string{"rex-keepawake", "--bogus"}, t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{},
+		func(context.Context, string, ...string) error { t.Fatal("unexpected command"); return nil })
+	if err == nil {
+		t.Fatal("expected error for unknown rex-keepawake flag")
+	}
+}
+
+func TestIntegrateRunsKeepAwakeSetupAfterSkills(t *testing.T) {
+	var order []string
+	var stdout bytes.Buffer
+	err := integrate(
+		context.Background(),
+		t.TempDir(),
+		&stdout,
+		func(_ context.Context, name string, args ...string) error {
+			order = append(order, "command:"+name+" "+strings.Join(args, " "))
+			return nil
+		},
+		func(string) (string, error) {
+			return "/usr/bin/gh", nil
+		},
+		func(context.Context, string, io.Writer) error {
+			order = append(order, "sync-skills")
+			return nil
+		},
+		func(_ context.Context, args []string, _ io.Writer) error {
+			order = append(order, "rex-keepawake:"+strings.Join(args, " "))
+			return nil
+		},
+	)
+	if err != nil {
+		t.Fatalf("integrate() error = %v", err)
+	}
+	want := []string{
+		"command:gh auth status",
+		"command:gh auth setup-git",
+		"sync-skills",
+		"rex-keepawake:",
+	}
+	if !reflect.DeepEqual(order, want) {
+		t.Fatalf("order = %q, want %q", order, want)
+	}
+}
