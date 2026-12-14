@@ -144,8 +144,9 @@ func setupRexServer(ctx context.Context, args []string, output io.Writer) error 
 		return err
 	}
 	deps := dotrex.ServerDependencies{
-		GOOS:   runtime.GOOS,
-		Lookup: func(name string) error { _, err := exec.LookPath(name); return err },
+		GOOS:       runtime.GOOS,
+		Lookup:     func(name string) error { _, err := exec.LookPath(name); return err },
+		HasSystemd: dotrex.DefaultHasSystemd,
 		Run: func(ctx context.Context, name string, commandArgs ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, name, commandArgs...).CombinedOutput()
 		},

@@ -125,10 +125,11 @@ Validate and reload edits directly with `rex config check` and
 
 Local server registration is opt-in through `mise run rex-server` (or
 `go run ./cmd/dotfiles rex-server --user -- <SERVER-FLAG...>`). It runs
-`rex server install` on Linux and Windows when `rex` is installed, and skips
-when `rex` is absent or on macOS (where `Brewfile` installs `Rex.app` with its
-bundled server). Run `rex terminfo setup` and `rex skill setup` directly when
-configuring terminal types, SSH guards, or agent hooks.
+`rex server install` on Linux (with systemd) and Windows when `rex` is
+installed, and skips when `rex` is absent, on Linux without systemd, or on
+macOS (where `Brewfile` installs `Rex.app` with its bundled server). Run
+`rex terminfo setup` and `rex skill setup` directly when configuring terminal
+types, SSH guards, or agent hooks.
 
 <details>
 <summary>日本語</summary>
@@ -155,10 +156,11 @@ Rex の設定は `home/.config/rex/init.lua` に置き、Unix では
 
 ローカルサーバーの常駐登録はオプトインの `mise run rex-server`（または
 `go run ./cmd/dotfiles rex-server --user -- <SERVER-FLAG...>`）で行います。
-`rex` が導入済みの Linux / Windows で `rex server install` を実行し、
-`rex` 未導入環境や `Brewfile` の `Rex.app` がサーバーを同梱する macOS では
-スキップします。terminfo・SSH ガード・エージェントフックの設定は
-`rex terminfo setup` と `rex skill setup` を直接実行してください。
+`rex` が導入済みの Linux（systemd 環境）と Windows で `rex server install`
+を実行し、`rex` 未導入環境、systemd のない Linux、または `Brewfile` の
+`Rex.app` がサーバーを同梱する macOS ではスキップします。terminfo・SSH
+ガード・エージェントフックの設定は `rex terminfo setup` と `rex skill setup`
+を直接実行してください。
 
 </details>
 

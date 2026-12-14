@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -64,6 +66,25 @@ func TestSetupServer(t *testing.T) {
 		}
 	})
 
+	t.Run("skips on linux without systemd", func(t *testing.T) {
+		var out bytes.Buffer
+		err := SetupServer(context.Background(), ServerOptions{}, ServerDependencies{
+			GOOS:       "linux",
+			Lookup:     func(string) error { return nil },
+			HasSystemd: func() bool { return false },
+			Run: func(context.Context, string, ...string) ([]byte, error) {
+				t.Fatal("unexpected command execution on linux without systemd")
+				return nil, nil
+			},
+		}, &out)
+		if err != nil {
+			t.Fatalf("SetupServer() error = %v, want nil", err)
+		}
+		if !strings.Contains(out.String(), "systemd") || !strings.Contains(out.String(), "skipping") {
+			t.Fatalf("output = %q, want systemd skip message", out.String())
+		}
+	})
+
 	for _, goos := range []string{"linux", "windows"} {
 		t.Run("runs rex server install on "+goos, func(t *testing.T) {
 			cases := []struct {
@@ -98,8 +119,9 @@ func TestSetupServer(t *testing.T) {
 					var gotArgs []string
 					var out bytes.Buffer
 					err := SetupServer(context.Background(), tc.options, ServerDependencies{
-						GOOS:   goos,
-						Lookup: func(string) error { return nil },
+						GOOS:       goos,
+						Lookup:     func(string) error { return nil },
+						HasSystemd: func() bool { return goos == "linux" },
 						Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 							gotName, gotArgs = name, args
 							return []byte("installed\n"), nil
@@ -120,11 +142,12 @@ func TestSetupServer(t *testing.T) {
 	}
 
 	t.Run("propagates command error", func(t *testing.T) {
-		wantErr := errors.New("systemd unavailable")
+		wantErr := errors.New("permission denied")
 		var out bytes.Buffer
 		err := SetupServer(context.Background(), ServerOptions{}, ServerDependencies{
-			GOOS:   "linux",
-			Lookup: func(string) error { return nil },
+			GOOS:       "linux",
+			Lookup:     func(string) error { return nil },
+			HasSystemd: func() bool { return true },
 			Run: func(context.Context, string, ...string) ([]byte, error) {
 				return []byte("install failed\n"), wantErr
 			},
@@ -136,4 +159,24 @@ func TestSetupServer(t *testing.T) {
 			t.Fatalf("output = %q, want command output on failure", out.String())
 		}
 	})
+}
+
+func TestHasSystemdAt(t *testing.T) {
+	dir := t.TempDir()
+	if !hasSystemdAt(dir) {
+		t.Fatalf("hasSystemdAt(%q) = false, want true", dir)
+	}
+
+	regularFile := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(regularFile, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if hasSystemdAt(regularFile) {
+		t.Fatalf("hasSystemdAt(%q) = true, want false for regular file", regularFile)
+	}
+
+	missing := filepath.Join(dir, "missing")
+	if hasSystemdAt(missing) {
+		t.Fatalf("hasSystemdAt(%q) = true, want false for missing path", missing)
+	}
 }

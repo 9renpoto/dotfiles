@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 )
 
 // ServerOptions configures local Rex server registration.
@@ -14,12 +15,23 @@ type ServerOptions struct {
 
 // ServerDependencies injects platform inspection and command execution for server setup.
 type ServerDependencies struct {
-	GOOS   string
-	Lookup func(string) error
-	Run    Runner
+	GOOS       string
+	Lookup     func(string) error
+	HasSystemd func() bool
+	Run        Runner
 }
 
-// SetupServer registers the local Rex server on Linux and Windows when `rex` is installed.
+func hasSystemdAt(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// DefaultHasSystemd reports whether the local Linux host booted with systemd.
+func DefaultHasSystemd() bool {
+	return hasSystemdAt("/run/systemd/system")
+}
+
+// SetupServer registers the local Rex server on Linux with systemd and Windows when `rex` is installed.
 func SetupServer(ctx context.Context, options ServerOptions, deps ServerDependencies, output io.Writer) error {
 	if deps.Lookup != nil {
 		if err := deps.Lookup("rex"); err != nil {
@@ -31,7 +43,16 @@ func SetupServer(ctx context.Context, options ServerOptions, deps ServerDependen
 	case "darwin":
 		fmt.Fprintln(output, "macOS uses Rex.app from Brewfile; skipping rex server install.")
 		return nil
-	case "linux", "windows":
+	case "linux":
+		hasSystemd := deps.HasSystemd
+		if hasSystemd == nil {
+			hasSystemd = DefaultHasSystemd
+		}
+		if !hasSystemd() {
+			fmt.Fprintln(output, "systemd not detected on Linux; skipping rex server install.")
+			return nil
+		}
+	case "windows":
 	default:
 		fmt.Fprintf(output, "Rex server setup is unsupported on %s; skipping.\n", deps.GOOS)
 		return nil
