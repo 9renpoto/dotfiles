@@ -68,7 +68,7 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 		return setupMacOSRunner(ctx, args[1:], stdout)
 	}
 	if len(args) > 0 && args[0] == "rex-server" {
-		return setupRexServer(ctx, args[1:], stdout)
+		return setupRexServer(ctx, args[1:], os.Stdin, stdout, stderr)
 	}
 	if len(args) != 1 || args[0] != "packages" {
 		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|rex-server [--user] [-- SERVER-FLAG...]|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|packages}")
@@ -138,7 +138,17 @@ func parseRexServerArgs(args []string) (dotrex.ServerOptions, error) {
 	return options, nil
 }
 
-func setupRexServer(ctx context.Context, args []string, output io.Writer) error {
+func interactiveRunner(stdin io.Reader, stdout, stderr io.Writer) dotrex.Runner {
+	return func(ctx context.Context, name string, commandArgs ...string) ([]byte, error) {
+		command := exec.CommandContext(ctx, name, commandArgs...)
+		command.Stdin = stdin
+		command.Stdout = stdout
+		command.Stderr = stderr
+		return nil, command.Run()
+	}
+}
+
+func setupRexServer(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	options, err := parseRexServerArgs(args)
 	if err != nil {
 		return err
@@ -147,11 +157,9 @@ func setupRexServer(ctx context.Context, args []string, output io.Writer) error 
 		GOOS:       runtime.GOOS,
 		Lookup:     func(name string) error { _, err := exec.LookPath(name); return err },
 		HasSystemd: dotrex.DefaultHasSystemd,
-		Run: func(ctx context.Context, name string, commandArgs ...string) ([]byte, error) {
-			return exec.CommandContext(ctx, name, commandArgs...).CombinedOutput()
-		},
+		Run:        interactiveRunner(stdin, stdout, stderr),
 	}
-	return dotrex.SetupServer(ctx, options, deps, output)
+	return dotrex.SetupServer(ctx, options, deps, stdout)
 }
 
 func runWindowsInitialize(ctx context.Context, root string, args []string, output io.Writer) error {
