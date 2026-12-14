@@ -116,6 +116,21 @@ is rendered and `gh auth setup-git` is reapplied afterward; authenticate using
 recorded by this setup are eligible for removal. Personal Codex skills live in
 `home/.agents/skills/`. Windows does not synchronize `gh skill` entries.
 
+### Rex
+
+Rex configuration lives in `home/.config/rex/init.lua` and deploys to
+`~/.config/rex/init.lua` on Unix or `~/AppData/Roaming/rex/init.lua` on Windows.
+Validate and reload edits directly with `rex config check` and
+`rex config reload`.
+
+Local server registration is opt-in through `mise run rex-server` (or
+`go run ./cmd/dotfiles rex-server --user -- <SERVER-FLAG...>`). It runs
+`rex server install` on Linux (with systemd) and Windows when `rex` is
+installed, and skips when `rex` is absent, on Linux without systemd, or on
+macOS (where `Brewfile` installs `Rex.app` with its bundled server). Run
+`rex terminfo setup` and `rex skill setup` directly when configuring terminal
+types, SSH guards, or agent hooks.
+
 <details>
 <summary>日本語</summary>
 
@@ -131,6 +146,21 @@ ghq のルートなど端末固有の値を `[vars]` に設定します。Unix �
 配置先の直接編集は次回の適用で上書きされる可能性があります。
 競合は確認してから必要に応じて `mise dot apply --force` で解消します。
 スキル同期で削除対象になるのは、この仕組みが管理したスキルだけです。
+
+### Rex
+
+Rex の設定は `home/.config/rex/init.lua` に置き、Unix では
+`~/.config/rex/init.lua`、Windows では `~/AppData/Roaming/rex/init.lua` へ
+展開します。変更の検証と反映は `rex config check` と `rex config reload` を
+直接実行します。
+
+ローカルサーバーの常駐登録はオプトインの `mise run rex-server`（または
+`go run ./cmd/dotfiles rex-server --user -- <SERVER-FLAG...>`）で行います。
+`rex` が導入済みの Linux（systemd 環境）と Windows で `rex server install`
+を実行し、`rex` 未導入環境、systemd のない Linux、または `Brewfile` の
+`Rex.app` がサーバーを同梱する macOS ではスキップします。terminfo・SSH
+ガード・エージェントフックの設定は `rex terminfo setup` と `rex skill setup`
+を直接実行してください。
 
 </details>
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	dotmacos "github.com/9renpoto/dotfiles/internal/macos"
+	dotrex "github.com/9renpoto/dotfiles/internal/rex"
 	"github.com/9renpoto/dotfiles/internal/skills"
 	dotwindows "github.com/9renpoto/dotfiles/internal/windows"
 )
@@ -66,8 +67,11 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 	if len(args) > 0 && args[0] == "macos-runner" {
 		return setupMacOSRunner(ctx, args[1:], stdout)
 	}
+	if len(args) > 0 && args[0] == "rex-server" {
+		return setupRexServer(ctx, args[1:], os.Stdin, stdout, stderr)
+	}
 	if len(args) != 1 || args[0] != "packages" {
-		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|packages}")
+		return fmt.Errorf("usage: dotfiles {bootstrap [args...]|integrate|git-credentials|sync-skills|rex-server [--user] [-- SERVER-FLAG...]|macos-runner OWNER/REPOSITORY [NAME] [LABELS]|windows-init|windows-integrate|windows-profiles --documents PATH|packages}")
 	}
 	if runtime.GOOS == "windows" {
 		manifest := filepath.Join(root, "winget-packages.json")
@@ -116,6 +120,46 @@ func setupMacOSRunner(ctx context.Context, args []string, output io.Writer) erro
 		return cmd.CombinedOutput()
 	}
 	return dotmacos.SetupRunner(ctx, options, home, deps, output)
+}
+
+func parseRexServerArgs(args []string) (dotrex.ServerOptions, error) {
+	var options dotrex.ServerOptions
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--user":
+			options.User = true
+		case "--":
+			options.ExtraArgs = append([]string(nil), args[i+1:]...)
+			return options, nil
+		default:
+			return dotrex.ServerOptions{}, fmt.Errorf("unknown rex-server argument %q", args[i])
+		}
+	}
+	return options, nil
+}
+
+func interactiveRunner(stdin io.Reader, stdout, stderr io.Writer) dotrex.Runner {
+	return func(ctx context.Context, name string, commandArgs ...string) ([]byte, error) {
+		command := exec.CommandContext(ctx, name, commandArgs...)
+		command.Stdin = stdin
+		command.Stdout = stdout
+		command.Stderr = stderr
+		return nil, command.Run()
+	}
+}
+
+func setupRexServer(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	options, err := parseRexServerArgs(args)
+	if err != nil {
+		return err
+	}
+	deps := dotrex.ServerDependencies{
+		GOOS:       runtime.GOOS,
+		Lookup:     func(name string) error { _, err := exec.LookPath(name); return err },
+		HasSystemd: dotrex.DefaultHasSystemd,
+		Run:        interactiveRunner(stdin, stdout, stderr),
+	}
+	return dotrex.SetupServer(ctx, options, deps, stdout)
 }
 
 func runWindowsInitialize(ctx context.Context, root string, args []string, output io.Writer) error {

@@ -89,3 +89,8 @@ pre-packages = { run = "mise exec -- go run ./cmd/dotfiles packages", run_window
 description = "Install packages from the platform manifest"
 run = "mise exec -- go run ./cmd/dotfiles packages"
 run_windows = "mise exec -- go run ./cmd/dotfiles packages"
+
+[tasks.rex-server]
+description = "Register the local Rex server when rex is installed"
+run = "mise exec -- go run ./cmd/dotfiles rex-server"
+run_windows = "mise exec -- go run ./cmd/dotfiles rex-server"

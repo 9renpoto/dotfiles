@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -150,4 +151,90 @@ func TestGitCredentialsConfiguresAuthenticatedGitHubCLI(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(calls, want) {
 		t.Fatalf("gitCredentials() = %v, calls %q", err, calls)
 	}
+}
+
+func TestParseRexServerArgs(t *testing.T) {
+	t.Run("parses defaults", func(t *testing.T) {
+		opts, err := parseRexServerArgs(nil)
+		if err != nil {
+			t.Fatalf("parseRexServerArgs() error = %v", err)
+		}
+		if opts.User || len(opts.ExtraArgs) != 0 {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("parses user and passthrough args", func(t *testing.T) {
+		opts, err := parseRexServerArgs([]string{"--user", "--", "--tailscale", "--unknown-to-wrapper"})
+		if err != nil {
+			t.Fatalf("parseRexServerArgs() error = %v", err)
+		}
+		if !opts.User || !reflect.DeepEqual(opts.ExtraArgs, []string{"--tailscale", "--unknown-to-wrapper"}) {
+			t.Fatalf("unexpected opts: %+v", opts)
+		}
+	})
+
+	t.Run("rejects unknown flag before separator", func(t *testing.T) {
+		if _, err := parseRexServerArgs([]string{"--bogus"}); err == nil {
+			t.Fatal("expected error for unknown flag")
+		}
+	})
+}
+
+func TestRunRexServerRejectsUnknownFlag(t *testing.T) {
+	err := run(context.Background(), []string{"rex-server", "--bogus"}, t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{},
+		func(context.Context, string, ...string) error { t.Fatal("unexpected command"); return nil })
+	if err == nil {
+		t.Fatal("expected error for unknown rex-server flag")
+	}
+}
+
+func TestInteractiveRunnerHelperProcess(t *testing.T) {
+	if os.Getenv("GO_WANT_INTERACTIVE_HELPER") != "1" {
+		return
+	}
+	_, _ = io.WriteString(os.Stderr, "prompt:")
+	data, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		os.Exit(2)
+	}
+	_, _ = io.WriteString(os.Stdout, "stdin="+string(data))
+	if os.Getenv("GO_INTERACTIVE_HELPER_FAIL") == "1" {
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func TestInteractiveRunner(t *testing.T) {
+	t.Run("streams stdin, stdout, and stderr interactively", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		runner := interactiveRunner(strings.NewReader("secret\n"), &stdout, &stderr)
+		t.Setenv("GO_WANT_INTERACTIVE_HELPER", "1")
+		out, err := runner(context.Background(), os.Args[0], "-test.run=^TestInteractiveRunnerHelperProcess$")
+		if err != nil {
+			t.Fatalf("interactiveRunner() error = %v, stderr = %q", err, stderr.String())
+		}
+		if len(out) != 0 {
+			t.Fatalf("interactiveRunner() returned captured output %q, want empty", out)
+		}
+		if !strings.Contains(stderr.String(), "prompt:") {
+			t.Fatalf("stderr = %q, want prompt:", stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "stdin=secret\n") {
+			t.Fatalf("stdout = %q, want stdin=secret\\n", stdout.String())
+		}
+	})
+
+	t.Run("propagates command failure", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		runner := interactiveRunner(strings.NewReader(""), &stdout, &stderr)
+		t.Setenv("GO_WANT_INTERACTIVE_HELPER", "1")
+		t.Setenv("GO_INTERACTIVE_HELPER_FAIL", "1")
+		if _, err := runner(context.Background(), os.Args[0], "-test.run=^TestInteractiveRunnerHelperProcess$"); err == nil {
+			t.Fatal("expected error from failing interactive command")
+		}
+		if !strings.Contains(stderr.String(), "prompt:") {
+			t.Fatalf("stderr = %q, want prompt:", stderr.String())
+		}
+	})
 }
