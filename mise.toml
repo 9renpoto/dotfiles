@@ -1,4 +1,4 @@
-min_version = "2026.10.19"
+min_version = "2026.11.9"
 
 [vars]
 email = ""
@@ -34,6 +34,7 @@ codex = "latest"
 "~/.config/powershell/profile.ps1" = { source = "home/.config/powershell/profile.ps1", mode = "copy" }
 "~/.config/starship.toml" = { source = "home/.config/starship.toml", mode = "copy" }
 "~/.default-cargo-crates" = { source = "home/.default-cargo-crates", mode = "copy" }
+"~/.gemini/antigravity-cli/settings.json/title" = { source = "home/.gemini/antigravity-cli/settings.title.json.tera", merge = "missing", format = "json", template = "tera" }
 "~/.gemini/config/AGENTS.md" = { source = "home/.agents/AGENTS.md", mode = "copy" }
 "~/.gemini/config/skills/sync-agents-md/SKILL.md" = { source = "home/.agents/skills/sync-agents-md/SKILL.md", mode = "copy" }
 "~/.zsh_plugins.txt" = { source = "home/.zsh_plugins.txt", mode = "copy" }
@@ -67,6 +68,21 @@ source = "home/.config/rex/keepawake.sh"
 mode = "copy"
 variants = [
   { os = "macos", target = "~/.config/rex/keepawake.sh" },
+]
+
+[dotfiles.antigravity-title]
+source = "home/.gemini/antigravity-cli/title.sh"
+mode = "copy"
+variants = [
+  { os = "linux", target = "~/.gemini/antigravity-cli/title.sh" },
+  { os = "macos", target = "~/.gemini/antigravity-cli/title.sh" },
+]
+
+[dotfiles.antigravity-title-windows]
+source = "home/.gemini/antigravity-cli/title.ps1"
+mode = "copy"
+variants = [
+  { os = "windows", target = "~/.gemini/antigravity-cli/title.ps1" },
 ]
 
 [tasks.apply]
