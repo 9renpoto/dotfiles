@@ -41,6 +41,45 @@ func TestIsolateHomePaths(t *testing.T) {
 	}
 }
 
+func TestTerminalConsolidationToRex(t *testing.T) {
+	root := repository(t)
+
+	brewfile := string(read(t, filepath.Join(root, "Brewfile")))
+	for _, want := range []string{"cask 'rex-app'", "brew 'herdr'"} {
+		if !strings.Contains(brewfile, want) {
+			t.Fatalf("Brewfile must contain %s", want)
+		}
+	}
+	for _, retired := range []string{
+		"cask 'ghostty'",
+		"cask 'alacritty'",
+		"cask 'font-sf-mono'",
+		"cask 'font-udev-gothic-nf'",
+		"brew 'tmux'",
+	} {
+		if strings.Contains(brewfile, retired) {
+			t.Fatalf("Brewfile must not contain retired package %s", retired)
+		}
+	}
+
+	miseConfig := string(read(t, filepath.Join(root, "mise.toml")))
+	for _, retired := range []string{
+		"tmux-plugins/tpm",
+		"home/.config/ghostty",
+		"home/.config/alacritty",
+		"home/.tmux.conf",
+	} {
+		if strings.Contains(miseConfig, retired) {
+			t.Fatalf("mise.toml must not reference retired config %s", retired)
+		}
+	}
+
+	winget := string(read(t, filepath.Join(root, "winget-packages.json")))
+	if !strings.Contains(winget, "Microsoft.WindowsTerminal") {
+		t.Fatal("winget-packages.json must retain Microsoft.WindowsTerminal")
+	}
+}
+
 func TestPackageManifestsIncludeAntigravityDesktop(t *testing.T) {
 	if !strings.Contains(string(read(t, filepath.Join(repository(t), "Brewfile"))), "cask 'antigravity'") {
 		t.Fatal("Brewfile does not include the Antigravity desktop cask")
@@ -214,6 +253,11 @@ func TestDeployment(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config/alloy")); !os.IsNotExist(err) {
 		t.Fatalf("Alloy configuration should not be deployed: %v", err)
+	}
+	for _, retired := range []string{".config/ghostty", ".config/alacritty", ".tmux.conf"} {
+		if _, err := os.Stat(filepath.Join(home, retired)); !os.IsNotExist(err) {
+			t.Fatalf("retired configuration %s should not be deployed: %v", retired, err)
+		}
 	}
 	rexConfigTarget := filepath.Join(home, ".config/rex/init.lua")
 	if runtime.GOOS == "windows" {

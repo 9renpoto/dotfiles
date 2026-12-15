@@ -42,7 +42,7 @@ local values. Options: `-SkipPackages`, `-SkipApply`, `-GhqRoot D:\src`.
 
 `mise bootstrap` installs Homebrew packages from `Brewfile` through a pre-packages
 hook (or imports `winget-packages.json` on Windows) and natively manages
-Neovim/TPM Git checkouts,
+the Neovim Git checkout,
 dotfiles and runtime tools, then runs the integration task. Existing external
 repositories are preserved; `mise bootstrap --update` explicitly updates them.
 Review the package lists before bootstrap. Homebrew itself is a prerequisite.
