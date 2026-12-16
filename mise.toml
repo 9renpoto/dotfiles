@@ -15,7 +15,6 @@ codex = "latest"
 
 [bootstrap.repos]
 "~/.config/nvim" = { url = "https://github.com/9renpoto/astronvim_config.git" }
-"~/.tmux/plugins/tpm" = { url = "https://github.com/tmux-plugins/tpm" }
 
 [dotfiles]
 
@@ -25,11 +24,8 @@ codex = "latest"
 "~/.agents/skills/sync-agents-md/SKILL.md" = { source = "home/.agents/skills/sync-agents-md/SKILL.md", mode = "copy" }
 "~/.bashrc" = { source = "home/.bashrc", mode = "copy" }
 "~/.codex/AGENTS.md" = { source = "home/.agents/AGENTS.md", mode = "copy" }
-"~/.config/alacritty/alacritty.toml" = { source = "home/.config/alacritty/alacritty.toml", mode = "copy" }
-"~/.config/alacritty/dracula.toml" = { source = "home/.config/alacritty/dracula.toml", mode = "copy" }
 "~/.config/fish/config.fish" = { source = "home/.config/fish/config.fish", mode = "copy" }
 "~/.config/fish/fish_plugins" = { source = "home/.config/fish/fish_plugins", mode = "copy" }
-"~/.config/ghostty/config" = { source = "home/.config/ghostty/config", mode = "copy" }
 "~/.config/git/config" = { source = "home/.config/git/config.tera", mode = "template" }
 "~/.config/git/ignore" = { source = "home/.config/git/ignore", mode = "copy" }
 "~/.config/herdr/config.toml" = { source = "home/.config/herdr/config.toml", mode = "copy" }
@@ -40,7 +36,6 @@ codex = "latest"
 "~/.default-cargo-crates" = { source = "home/.default-cargo-crates", mode = "copy" }
 "~/.gemini/config/AGENTS.md" = { source = "home/.agents/AGENTS.md", mode = "copy" }
 "~/.gemini/config/skills/sync-agents-md/SKILL.md" = { source = "home/.agents/skills/sync-agents-md/SKILL.md", mode = "copy" }
-"~/.tmux.conf" = { source = "home/.tmux.conf", mode = "copy" }
 "~/.zsh_plugins.txt" = { source = "home/.zsh_plugins.txt", mode = "copy" }
 "~/.zshrc" = { source = "home/.zshrc", mode = "copy" }
 

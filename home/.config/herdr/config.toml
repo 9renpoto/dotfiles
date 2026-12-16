@@ -1,9 +1,9 @@
 onboarding = false
 
 [theme]
-# Defer to the terminal (ghostty) palette in both light and dark, so herdr
+# Defer to the terminal (Rex) palette in both light and dark, so herdr
 # never paints its own theme over the terminal (avoids the light-mode white
-# background bleed). ghostty handles the actual light/dark switching.
+# background bleed). Rex handles the actual light/dark switching.
 auto_switch = true
 dark_name = "terminal"
 light_name = "terminal"
