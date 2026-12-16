@@ -1,0 +1,10 @@
+{
+  "title": {
+    "type": "command",
+{% if os() == "windows" %}
+    "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\.gemini\\antigravity-cli\\title.ps1\""
+{% else %}
+    "command": "~/.gemini/antigravity-cli/title.sh"
+{% endif %}
+  }
+}

@@ -17,7 +17,7 @@ under `home/`; machine-specific values stay in untracked local configuration.
 
 ## Install
 
-Requires **mise 2026.10.19 or newer**, Git, and the platform build toolchain
+Requires **mise 2026.11.9 or newer**, Git, and the platform build toolchain
 (Rust/Cargo and C/C++ tools for hk). Install Homebrew on macOS/Linux first.
 Install mise with the [official installer](https://mise.jdx.dev/installing-mise.html);
 `Brewfile` does not manage it. Rust is provided by Homebrew's `rustup`.
@@ -55,7 +55,7 @@ are invoked by `mise run packages` and the bootstrap pre-packages hook.
 <details>
 <summary>日本語</summary>
 
-macOS、Linux/WSL、Windows の設定を mise で管理します。mise 2026.10.19 以降、
+macOS、Linux/WSL、Windows の設定を mise で管理します。mise 2026.11.9 以降、
 Git、hk のビルド環境が必要です。macOS/Linux では Homebrew も先に導入します。
 mise は公式インストーラーで導入します（`Brewfile` では管理しません）。
 Rust は Homebrew の `rustup` で導入します。
@@ -148,6 +148,26 @@ go run ./cmd/dotfiles rex-keepawake --status
 go run ./cmd/dotfiles rex-keepawake --uninstall
 ```
 
+### Antigravity CLI
+
+`home/.gemini/antigravity-cli/title.sh` deploys to
+`~/.gemini/antigravity-cli/title.sh` on macOS and Linux (and
+`home/.gemini/antigravity-cli/title.ps1` deploys to
+`~/.gemini/antigravity-cli/title.ps1` on Windows) via `mise run apply`,
+printing `<project>: <conversation_title>` for terminal window and tab titles
+(using `workspace.project_dir`, `workspace.current_dir`, or `cwd` for the
+project basename, omitting the suffix until a conversation title exists, and
+falling back to `"Antigravity"`).
+
+`mise run apply` also renders
+`home/.gemini/antigravity-cli/settings.title.json.tera` and merges the `"title"`
+block into `~/.gemini/antigravity-cli/settings.json` with `merge = "missing"`.
+This enables terminal titles by default while preserving CLI-managed settings
+and any local `/title off` or custom `"title"` configuration. Inside `agy`,
+`/title on` and `/title off` toggle `title.enabled`. When using Rex, turn off
+**Settings > Terminal > Titles > Prefer Generated Titles** so Rex displays the
+title reported by the terminal.
+
 <details>
 <summary>日本語</summary>
 
@@ -195,6 +215,28 @@ mise run rex-keepawake
 go run ./cmd/dotfiles rex-keepawake --status
 go run ./cmd/dotfiles rex-keepawake --uninstall
 ```
+
+### Antigravity CLI
+
+`mise run apply` によって macOS と Linux には
+`home/.gemini/antigravity-cli/title.sh` を
+`~/.gemini/antigravity-cli/title.sh` へ、Windows には
+`home/.gemini/antigravity-cli/title.ps1` を
+`~/.gemini/antigravity-cli/title.ps1` へ展開し、ターミナルのウィンドウ・
+タブタイトル向けに `<project>: <conversation_title>` を出力します
+（プロジェクト名は `workspace.project_dir`、`workspace.current_dir`、`cwd`
+の順でベースネームを取得し、会話タイトル未生成時はプロジェクト名のみ、いずれも
+取得できない場合は `"Antigravity"` を返します）。
+
+あわせて `mise run apply` は
+`home/.gemini/antigravity-cli/settings.title.json.tera` を展開し、
+`merge = "missing"` で `~/.gemini/antigravity-cli/settings.json` の
+`"title"` ブロックを未設定時のみマージします。これにより、CLI が管理する
+他のローカル設定や `/title off`・カスタム `"title"` 設定を上書きせずに
+既定でタイトル出力を有効化できます。`agy` 内では `/title on` と
+`/title off` で `title.enabled` を切り替えられます。Rex を併用している
+場合は、ターミナルから送られたタイトルを表示するために **Settings >
+Terminal > Titles > Prefer Generated Titles** をオフにしてください。
 
 </details>
 

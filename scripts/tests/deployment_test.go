@@ -274,6 +274,40 @@ func TestDeployment(t *testing.T) {
 	} else if _, err := os.Stat(rexKeepAwakeTarget); !os.IsNotExist(err) {
 		t.Fatalf("Rex keep-awake script should not be deployed on %s: %v", runtime.GOOS, err)
 	}
+	antigravityTitleUnixTarget := filepath.Join(home, ".gemini/antigravity-cli/title.sh")
+	antigravityTitleWindowsTarget := filepath.Join(home, ".gemini/antigravity-cli/title.ps1")
+	if runtime.GOOS == "windows" {
+		if !bytes.Equal(read(t, antigravityTitleWindowsTarget), read(t, filepath.Join(root, "home/.gemini/antigravity-cli/title.ps1"))) {
+			t.Fatalf("Antigravity Windows title script at %s does not match source", antigravityTitleWindowsTarget)
+		}
+		if _, err := os.Stat(antigravityTitleUnixTarget); !os.IsNotExist(err) {
+			t.Fatalf("Antigravity Unix title script should not be deployed on windows: %v", err)
+		}
+	} else {
+		if !bytes.Equal(read(t, antigravityTitleUnixTarget), read(t, filepath.Join(root, "home/.gemini/antigravity-cli/title.sh"))) {
+			t.Fatalf("Antigravity title script at %s does not match source", antigravityTitleUnixTarget)
+		}
+		if _, err := os.Stat(antigravityTitleWindowsTarget); !os.IsNotExist(err) {
+			t.Fatalf("Antigravity Windows title script should not be deployed on %s: %v", runtime.GOOS, err)
+		}
+	}
+	antigravitySettingsTarget := filepath.Join(home, ".gemini/antigravity-cli/settings.json")
+	var antigravitySettings struct {
+		Title struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+		} `json:"title"`
+	}
+	if err := json.Unmarshal(read(t, antigravitySettingsTarget), &antigravitySettings); err != nil {
+		t.Fatalf("parse %s: %v", antigravitySettingsTarget, err)
+	}
+	wantTitleCommand := "~/.gemini/antigravity-cli/title.sh"
+	if runtime.GOOS == "windows" {
+		wantTitleCommand = `powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.gemini\antigravity-cli\title.ps1"`
+	}
+	if antigravitySettings.Title.Type != "command" || antigravitySettings.Title.Command != wantTitleCommand {
+		t.Fatalf("antigravity settings title = %+v, want type=command command=%q", antigravitySettings.Title, wantTitleCommand)
+	}
 	sharedInstructions := read(t, filepath.Join(root, "home/.agents/AGENTS.md"))
 	lowerInstructions := strings.ToLower(string(sharedInstructions))
 	for _, forbidden := range []string{"codex", "antigravity"} {
@@ -364,6 +398,93 @@ func TestLocalValuesSurviveApply(t *testing.T) {
 			}
 		})
 	}
+}
+func TestAntigravitySettingsMergePreservesLocalOverrides(t *testing.T) {
+	root := repository(t)
+	wantCommand := "~/.gemini/antigravity-cli/title.sh"
+	if runtime.GOOS == "windows" {
+		wantCommand = `powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.gemini\antigravity-cli\title.ps1"`
+	}
+
+	setupCase := func(t *testing.T, initial string) (string, []string, string) {
+		t.Helper()
+		env := isolated(t)
+		home := homeOf(env)
+		checkout := filepath.Join(home, "checkout")
+		if err := os.Mkdir(checkout, 0755); err != nil {
+			t.Fatal(err)
+		}
+		copyTree(t, filepath.Join(root, "home"), filepath.Join(checkout, "home"))
+		isolatedMiseConfig(t, filepath.Join(root, "mise.toml"), filepath.Join(checkout, "mise.toml"), home)
+		settingsPath := filepath.Join(home, ".gemini/antigravity-cli/settings.json")
+		if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(settingsPath, []byte(initial), 0600); err != nil {
+			t.Fatal(err)
+		}
+		env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+checkout+string(os.PathListSeparator)+home)
+		return checkout, env, settingsPath
+	}
+
+	t.Run("adds missing title while preserving existing keys", func(t *testing.T) {
+		checkout, env, settingsPath := setupCase(t, `{"model":"keep-me","permissions":{"allow":["read"]}}`+"\n")
+		command(t, checkout, env, "mise", "dot", "apply")
+		var got struct {
+			Model       string `json:"model"`
+			Permissions struct {
+				Allow []string `json:"allow"`
+			} `json:"permissions"`
+			Title struct {
+				Type    string `json:"type"`
+				Command string `json:"command"`
+			} `json:"title"`
+		}
+		if err := json.Unmarshal(read(t, settingsPath), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Model != "keep-me" || len(got.Permissions.Allow) != 1 || got.Permissions.Allow[0] != "read" {
+			t.Fatalf("existing settings lost: %+v", got)
+		}
+		if got.Title.Type != "command" || got.Title.Command != wantCommand {
+			t.Fatalf("title = %+v, want type=command command=%q", got.Title, wantCommand)
+		}
+	})
+
+	t.Run("preserves disabled title override", func(t *testing.T) {
+		checkout, env, settingsPath := setupCase(t, `{"model":"keep-me","title":{"type":"command","command":"~/.gemini/antigravity-cli/title.sh","enabled":false}}`+"\n")
+		command(t, checkout, env, "mise", "dot", "apply")
+		var got struct {
+			Model string `json:"model"`
+			Title struct {
+				Enabled *bool  `json:"enabled"`
+				Command string `json:"command"`
+			} `json:"title"`
+		}
+		if err := json.Unmarshal(read(t, settingsPath), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Model != "keep-me" || got.Title.Enabled == nil || *got.Title.Enabled {
+			t.Fatalf("expected title.enabled=false to be preserved, got %+v", got)
+		}
+	})
+
+	t.Run("preserves custom title command", func(t *testing.T) {
+		checkout, env, settingsPath := setupCase(t, `{"model":"keep-me","title":{"type":"command","command":"~/custom.sh"}}`+"\n")
+		command(t, checkout, env, "mise", "dot", "apply")
+		var got struct {
+			Model string `json:"model"`
+			Title struct {
+				Command string `json:"command"`
+			} `json:"title"`
+		}
+		if err := json.Unmarshal(read(t, settingsPath), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Model != "keep-me" || got.Title.Command != "~/custom.sh" {
+			t.Fatalf("expected custom title command to be preserved, got %+v", got)
+		}
+	})
 }
 func TestBiomeConfig(t *testing.T) {
 	if _, err := exec.LookPath("biome"); err != nil {

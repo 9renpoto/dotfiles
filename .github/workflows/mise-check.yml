@@ -21,7 +21,7 @@ jobs:
       - name: Install mise
         run: |
           curl -fsSL https://mise.jdx.dev/install.sh -o /tmp/install-mise.sh
-          MISE_VERSION=2026.10.19 sh /tmp/install-mise.sh
+          MISE_VERSION=2026.11.9 sh /tmp/install-mise.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install test tools
         run: mise use --global go biome
@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: error
       - name: Check shell syntax
         run: |
-          sh -n initialize.sh devcontainer-setup.sh scripts/integrate.sh scripts/setup-git-credentials.sh home/.config/rex/keepawake.sh
+          sh -n initialize.sh devcontainer-setup.sh scripts/integrate.sh scripts/setup-git-credentials.sh home/.config/rex/keepawake.sh home/.gemini/antigravity-cli/title.sh
           bash -n scripts/sync-skills.sh
       - name: Stage coverage badge for GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
