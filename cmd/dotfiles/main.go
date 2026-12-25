@@ -53,10 +53,7 @@ func run(ctx context.Context, args []string, root string, stdout, stderr io.Writ
 		return installWindowsProfiles(args[2], stdout)
 	}
 	if len(args) == 3 && args[0] == "windows-integrate" && args[1] == "--documents" {
-		if err := installWindowsProfiles(args[2], stdout); err != nil {
-			return err
-		}
-		return command(ctx, "git", "config", "--global", "--replace-all", "include.path", "~/.config/git/config")
+		return windowsIntegrate(ctx, root, args[2], stdout, installWindowsProfiles, command, syncSkills)
 	}
 	if len(args) > 0 && args[0] == "windows-init" {
 		return runWindowsInitialize(ctx, root, args[1:], stdout)
@@ -228,6 +225,24 @@ func integrate(
 		return err
 	}
 	return keepAwake(ctx, dotrex.KeepAwakeOptions{RespectOptOut: true}, stdout)
+}
+
+func windowsIntegrate(
+	ctx context.Context,
+	root string,
+	documents string,
+	stdout io.Writer,
+	installProfiles func(string, io.Writer) error,
+	command commandRunner,
+	sync func(context.Context, string, io.Writer) error,
+) error {
+	if err := installProfiles(documents, stdout); err != nil {
+		return err
+	}
+	if err := command(ctx, "git", "config", "--global", "--replace-all", "include.path", "~/.config/git/config"); err != nil {
+		return err
+	}
+	return sync(ctx, root, stdout)
 }
 
 func runWindowsInitialize(ctx context.Context, root string, args []string, output io.Writer) error {
