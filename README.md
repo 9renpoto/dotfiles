@@ -112,9 +112,9 @@ main `.gitconfig` is preserved and includes that file. On Unix the main config
 is rendered and `gh auth setup-git` is reapplied afterward; authenticate using
 `gh auth login` and run `mise run apply` again.
 
-`Skillsfile` is synchronized by the integration task on Unix. Only entries
-recorded by this setup are eligible for removal. Personal Codex skills live in
-`home/.agents/skills/`. Windows does not synchronize `gh skill` entries.
+`Skillsfile` is synchronized by the integration task on Unix and Windows. Only
+entries recorded by this setup are eligible for removal. Personal Codex skills
+live in `home/.agents/skills/`.
 
 ### Rex
 
@@ -182,6 +182,7 @@ ghq のルートなど端末固有の値を `[vars]` に設定します。Unix �
 設定元の `home/` を編集し、チェックアウト内で `mise run apply` を実行します。
 配置先の直接編集は次回の適用で上書きされる可能性があります。
 競合は確認してから必要に応じて `mise dot apply --force` で解消します。
+`Skillsfile` は Unix と Windows の統合タスクで同期されます。
 スキル同期で削除対象になるのは、この仕組みが管理したスキルだけです。
 
 ### Rex

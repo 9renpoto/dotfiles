@@ -330,3 +330,196 @@ func TestIntegrateRunsKeepAwakeSetupAfterSkills(t *testing.T) {
 		t.Fatalf("order = %q, want %q", order, want)
 	}
 }
+
+func TestWindowsIntegrateRunsProfilesGitConfigAndSkills(t *testing.T) {
+	t.Run("runs steps in order", func(t *testing.T) {
+		root := t.TempDir()
+		documents := filepath.Join(t.TempDir(), "Documents")
+		var order []string
+		var stdout bytes.Buffer
+		err := windowsIntegrate(
+			context.Background(),
+			root,
+			documents,
+			&stdout,
+			func(gotDocs string, _ io.Writer) error {
+				if gotDocs != documents {
+					t.Fatalf("documents = %q, want %q", gotDocs, documents)
+				}
+				order = append(order, "install-profiles")
+				return nil
+			},
+			func(_ context.Context, name string, args ...string) error {
+				order = append(order, "command:"+name+" "+strings.Join(args, " "))
+				return nil
+			},
+			func(_ context.Context, gotRoot string, _ io.Writer) error {
+				if gotRoot != root {
+					t.Fatalf("root = %q, want %q", gotRoot, root)
+				}
+				order = append(order, "sync-skills")
+				return nil
+			},
+		)
+		if err != nil {
+			t.Fatalf("windowsIntegrate() error = %v", err)
+		}
+		want := []string{
+			"install-profiles",
+			"command:git config --global --replace-all include.path ~/.config/git/config",
+			"sync-skills",
+		}
+		if !reflect.DeepEqual(order, want) {
+			t.Fatalf("order = %q, want %q", order, want)
+		}
+	})
+
+	t.Run("returns error from installProfiles without calling git or sync", func(t *testing.T) {
+		wantErr := errors.New("profile failed")
+		err := windowsIntegrate(
+			context.Background(),
+			t.TempDir(),
+			filepath.Join(t.TempDir(), "Documents"),
+			&bytes.Buffer{},
+			func(string, io.Writer) error { return wantErr },
+			func(context.Context, string, ...string) error {
+				t.Fatal("unexpected git command")
+				return nil
+			},
+			func(context.Context, string, io.Writer) error {
+				t.Fatal("unexpected sync call")
+				return nil
+			},
+		)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("windowsIntegrate() error = %v, want %v", err, wantErr)
+		}
+	})
+
+	t.Run("returns error from git config without calling sync", func(t *testing.T) {
+		wantErr := errors.New("git config failed")
+		err := windowsIntegrate(
+			context.Background(),
+			t.TempDir(),
+			filepath.Join(t.TempDir(), "Documents"),
+			&bytes.Buffer{},
+			func(string, io.Writer) error { return nil },
+			func(context.Context, string, ...string) error { return wantErr },
+			func(context.Context, string, io.Writer) error {
+				t.Fatal("unexpected sync call")
+				return nil
+			},
+		)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("windowsIntegrate() error = %v, want %v", err, wantErr)
+		}
+	})
+
+	t.Run("returns error from sync", func(t *testing.T) {
+		wantErr := errors.New("sync failed")
+		err := windowsIntegrate(
+			context.Background(),
+			t.TempDir(),
+			filepath.Join(t.TempDir(), "Documents"),
+			&bytes.Buffer{},
+			func(string, io.Writer) error { return nil },
+			func(context.Context, string, ...string) error { return nil },
+			func(context.Context, string, io.Writer) error { return wantErr },
+		)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("windowsIntegrate() error = %v, want %v", err, wantErr)
+		}
+	})
+}
+
+func TestRunWindowsIntegrateInvokesSkillSync(t *testing.T) {
+	t.Run("syncs skills while preserving custom PowerShell profile and configuring git", func(t *testing.T) {
+		root := t.TempDir()
+		home := t.TempDir()
+		documents := filepath.Join(home, "Documents")
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+		t.Setenv("PATH", t.TempDir())
+
+		if err := os.WriteFile(filepath.Join(root, "Skillsfile"), []byte("github/repo skill\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		customProfile := filepath.Join(documents, "PowerShell", "profile.ps1")
+		if err := os.MkdirAll(filepath.Dir(customProfile), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(customProfile, []byte("# custom profile"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		var calls [][]string
+		var stdout, stderr bytes.Buffer
+		err := run(
+			context.Background(),
+			[]string{"windows-integrate", "--documents", documents},
+			root,
+			&stdout,
+			&stderr,
+			func(_ context.Context, name string, args ...string) error {
+				calls = append(calls, append([]string{name}, args...))
+				return nil
+			},
+		)
+		if err != nil {
+			t.Fatalf("run() error = %v", err)
+		}
+		wantCalls := [][]string{{"git", "config", "--global", "--replace-all", "include.path", "~/.config/git/config"}}
+		if !reflect.DeepEqual(calls, wantCalls) {
+			t.Fatalf("calls = %q, want %q", calls, wantCalls)
+		}
+		gotCustom, err := os.ReadFile(customProfile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(gotCustom) != "# custom profile" {
+			t.Fatalf("custom PowerShell profile changed: %q", gotCustom)
+		}
+		winPSProfile := filepath.Join(documents, "WindowsPowerShell", "profile.ps1")
+		gotWinPS, err := os.ReadFile(winPSProfile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantShared := filepath.Join(home, ".config", "powershell", "profile.ps1")
+		if !strings.Contains(string(gotWinPS), wantShared) {
+			t.Fatalf("WindowsPowerShell profile = %q, want loader referencing %q", gotWinPS, wantShared)
+		}
+		if !strings.Contains(stdout.String(), "'gh skill' is unavailable; skipping skill sync.") {
+			t.Fatalf("stdout = %q, want skill sync unavailable message", stdout.String())
+		}
+	})
+
+	t.Run("returns error when Skillsfile is missing", func(t *testing.T) {
+		root := t.TempDir()
+		home := t.TempDir()
+		documents := filepath.Join(home, "Documents")
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+		t.Setenv("PATH", t.TempDir())
+
+		var calls [][]string
+		err := run(
+			context.Background(),
+			[]string{"windows-integrate", "--documents", documents},
+			root,
+			&bytes.Buffer{},
+			&bytes.Buffer{},
+			func(_ context.Context, name string, args ...string) error {
+				calls = append(calls, append([]string{name}, args...))
+				return nil
+			},
+		)
+		if err == nil {
+			t.Fatal("expected error when Skillsfile is missing")
+		}
+		if len(calls) != 1 {
+			t.Fatalf("expected git config to run before missing Skillsfile error, calls = %q", calls)
+		}
+	})
+}
