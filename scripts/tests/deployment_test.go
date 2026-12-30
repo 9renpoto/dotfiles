@@ -337,6 +337,11 @@ func TestDeployment(t *testing.T) {
 			t.Fatalf("%s does not match source script", elementalScript)
 		}
 	})
+	for _, retiredSkill := range []string{".agents/skills/github-review-responder", ".agents/skills/review-preflight"} {
+		if _, err := os.Stat(filepath.Join(home, retiredSkill)); !os.IsNotExist(err) {
+			t.Fatalf("retired skill %s should not be deployed: %v", retiredSkill, err)
+		}
+	}
 	if runtime.GOOS != "windows" {
 		contains(t, filepath.Join(home, ".gitconfig"), "~/.config/git/config")
 	}
