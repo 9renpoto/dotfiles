@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -298,4 +299,123 @@ func TestSyncRetainsOwnershipWhenInstalledListFails(t *testing.T) {
 	if string(data) != "github/repo\tremoved\n" {
 		t.Fatalf("ownership state = %q", data)
 	}
+}
+
+func TestSyncCompanionScriptsCopiesIntoOwnedMatchingSkills(t *testing.T) {
+	home := t.TempDir()
+	outside := t.TempDir()
+	source := filepath.Join(t.TempDir(), "elemental.py")
+	payload := []byte("#!/usr/bin/env python3\nprint('ok')\n")
+	if err := os.WriteFile(source, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	codexSkill := filepath.Join(home, ".agents", "skills", "design-principles")
+	antigravitySkill := filepath.Join(home, ".gemini", "antigravity", "skills", "project-goals")
+	otherRepoSkill := filepath.Join(home, ".agents", "skills", "git-commit")
+	outsideSkill := filepath.Join(home, "custom", "project-goals")
+	escapeLink := filepath.Join(home, ".agents", "skills", "escape")
+	for _, dir := range []string{codexSkill, antigravitySkill, otherRepoSkill, outsideSkill} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, escapeLink); err != nil {
+		t.Fatal(err)
+	}
+
+	listing, err := json.Marshal([]Installed{
+		{SkillName: "design-principles", SourceURL: "https://github.com/frankchu91/elemental-agent-skills", Path: codexSkill},
+		{SkillName: "project-goals", SourceURL: "https://github.com/frankchu91/elemental-agent-skills.git", Path: antigravitySkill},
+		{SkillName: "git-commit", SourceURL: "https://github.com/github/awesome-copilot", Path: otherRepoSkill},
+		{SkillName: "project-goals", SourceURL: "https://github.com/frankchu91/elemental-agent-skills", Path: outsideSkill},
+		{SkillName: "escape", SourceURL: "https://github.com/frankchu91/elemental-agent-skills", Path: escapeLink},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if len(args) == 3 && args[0] == "skill" && args[1] == "list" && args[2] == "--help" {
+			return nil, nil
+		}
+		if len(args) > 2 && args[0] == "skill" && args[1] == "list" {
+			return listing, nil
+		}
+		return nil, nil
+	}
+
+	if err := SyncCompanionScripts(context.Background(), home, "frankchu91/elemental-agent-skills", source, "scripts/elemental.py", command, &strings.Builder{}); err != nil {
+		t.Fatalf("SyncCompanionScripts() error = %v", err)
+	}
+
+	for _, dir := range []string{codexSkill, antigravitySkill} {
+		dest := filepath.Join(dir, "scripts", "elemental.py")
+		got, err := os.ReadFile(dest)
+		if err != nil {
+			t.Fatalf("expected companion script at %s: %v", dest, err)
+		}
+		if string(got) != string(payload) {
+			t.Fatalf("%s content = %q, want %q", dest, got, payload)
+		}
+		if runtime.GOOS != "windows" {
+			info, err := os.Stat(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o755 {
+				t.Fatalf("%s mode = %o, want 755", dest, info.Mode().Perm())
+			}
+		}
+	}
+	for _, dir := range []string{otherRepoSkill, outsideSkill, outside} {
+		dest := filepath.Join(dir, "scripts", "elemental.py")
+		if _, err := os.Stat(dest); !os.IsNotExist(err) {
+			t.Fatalf("unexpected companion script at %s (err=%v)", dest, err)
+		}
+	}
+}
+
+func TestSyncCompanionScriptsHandlesErrorsAndTraversal(t *testing.T) {
+	t.Run("skips when gh skill is unavailable", func(t *testing.T) {
+		var out strings.Builder
+		command := func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+			return nil, os.ErrNotExist
+		}
+		if err := SyncCompanionScripts(context.Background(), t.TempDir(), "frankchu91/elemental-agent-skills", filepath.Join(t.TempDir(), "missing.py"), "scripts/elemental.py", command, &out); err != nil {
+			t.Fatalf("expected graceful skip, got error %v", err)
+		}
+	})
+
+	t.Run("skips with warning when gh skill list fails", func(t *testing.T) {
+		source := filepath.Join(t.TempDir(), "elemental.py")
+		if err := os.WriteFile(source, []byte("#!/usr/bin/env python3\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		command := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			if len(args) == 3 && args[0] == "skill" && args[1] == "list" && args[2] == "--help" {
+				return nil, nil
+			}
+			return nil, os.ErrPermission
+		}
+		if err := SyncCompanionScripts(context.Background(), t.TempDir(), "frankchu91/elemental-agent-skills", source, "scripts/elemental.py", command, &out); err != nil {
+			t.Fatalf("expected graceful skip, got error %v", err)
+		}
+		if out.Len() == 0 {
+			t.Fatal("expected warning message when skill listing fails")
+		}
+	})
+
+	t.Run("rejects relative destination traversal", func(t *testing.T) {
+		source := filepath.Join(t.TempDir(), "elemental.py")
+		if err := os.WriteFile(source, []byte("#!/usr/bin/env python3\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		command := func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+			return nil, nil
+		}
+		if err := SyncCompanionScripts(context.Background(), t.TempDir(), "frankchu91/elemental-agent-skills", source, "../escape.py", command, &strings.Builder{}); err == nil {
+			t.Fatal("expected error for escaping relative destination")
+		}
+	})
 }
