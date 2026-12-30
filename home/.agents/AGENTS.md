@@ -18,8 +18,10 @@
 
 ## Planning and Architecture Decisions
 
-- Avoid committing planning documents. Prefer using the `grill-with-docs` skill to create ADRs that record decisions and GitHub issues to decompose and track tasks.
-- Before starting development, check that the relevant assumptions and decisions are documented in ADRs. If they are missing or unresolved, stop implementation and use `grill-with-docs` to clarify and record them before resuming development.
+- Ground architectural and design tradeoffs in the repository's `PRINCIPLES.md` (`design-principles`) and measurable outcomes and guardrails in `GOALS.md` (`project-goals`).
+- Before starting non-trivial changes, dependency adoptions, or architectural shifts, evaluate the proposal with `empirical-research` using the cheapest falsifying check and record a single verdict (`adopt`, `adapt`, `reject`, or `ask`) citing existing principle and goal IDs in `docs/research/`.
+- Treat `PRINCIPLES.md`, `GOALS.md`, and `docs/research/` as durable decision and evidence artifacts rather than temporary planning documents. Avoid committing ephemeral planning documents, and require explicit human approval before changing `PRINCIPLES.md` or project-level `GOALS.md`.
+- Use GitHub issues to decompose and track implementation tasks.
 
 ## GitHub Pull Request and Issue Metadata
 

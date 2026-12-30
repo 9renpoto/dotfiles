@@ -19,9 +19,6 @@ codex = "latest"
 [dotfiles]
 
 "~/.agents/scripts/elemental.py" = { source = "home/.agents/scripts/elemental.py", mode = "copy" }
-"~/.agents/skills/github-review-responder/SKILL.md" = { source = "home/.agents/skills/github-review-responder/SKILL.md", mode = "copy" }
-"~/.agents/skills/github-review-responder/agents/openai.yaml" = { source = "home/.agents/skills/github-review-responder/agents/openai.yaml", mode = "copy" }
-"~/.agents/skills/review-preflight/SKILL.md" = { source = "home/.agents/skills/review-preflight/SKILL.md", mode = "copy" }
 "~/.agents/skills/sync-agents-md/SKILL.md" = { source = "home/.agents/skills/sync-agents-md/SKILL.md", mode = "copy" }
 "~/.bashrc" = { source = "home/.bashrc", mode = "copy" }
 "~/.codex/AGENTS.md" = { source = "home/.agents/AGENTS.md", mode = "copy" }
