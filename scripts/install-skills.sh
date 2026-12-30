@@ -183,6 +183,9 @@ install_skill_via_git() {
   skill_ref="$3"
   skill_name="$4"
 
+  # Initialize TMP_DIR in the parent shell so subshell cache clones share it
+  # and the EXIT trap removes it.
+  ensure_tmp_dir
   clone_dir="$(ensure_sparse_repo "$repo" "$skill_ref")" || {
     echo "Failed to clone $repo (ref: ${skill_ref:-HEAD})." >&2
     exit 1

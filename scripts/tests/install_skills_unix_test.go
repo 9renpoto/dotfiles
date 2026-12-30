@@ -97,7 +97,8 @@ func TestInstallSkillsUnix(t *testing.T) {
 	t.Run("starter_default_and_idempotent", func(t *testing.T) {
 		env := isolated(t)
 		home := homeOf(env)
-		env = append(env, "DOTFILES_GIT_BASE_URL="+gitBaseURL, "DOTFILES_SKIP_GH_SKILL=1")
+		tmpDir := t.TempDir()
+		env = append(env, "TMPDIR="+tmpDir, "DOTFILES_GIT_BASE_URL="+gitBaseURL, "DOTFILES_SKIP_GH_SKILL=1")
 
 		manualSkill := filepath.Join(home, ".agents/skills/manual-skill/SKILL.md")
 		if err := os.MkdirAll(filepath.Dir(manualSkill), 0o755); err != nil {
@@ -116,6 +117,14 @@ func TestInstallSkillsUnix(t *testing.T) {
 					t.Fatalf("install-skills.sh failed on %s run: %v\n%s", runLabel, err, out)
 				}
 			})
+		}
+
+		leftovers, err := filepath.Glob(filepath.Join(tmpDir, "dotfiles-skills.*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(leftovers) != 0 {
+			t.Fatalf("temporary directories were not cleaned up: %v", leftovers)
 		}
 
 		for _, name := range []string{"design-principles", "empirical-research", "project-goals"} {
