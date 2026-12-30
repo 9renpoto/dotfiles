@@ -661,3 +661,20 @@ func TestGitHubWorkflowAndDependabotConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestElementalGovernance(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		python, err = exec.LookPath("python")
+		if err != nil {
+			t.Skip("python is not installed")
+		}
+	}
+	root := repository(t)
+	checker := filepath.Join(root, "home/.agents/scripts/elemental.py")
+	cmd := exec.Command(python, checker, "check", root, "--strict")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("elemental.py check --strict failed: %v\n%s", err, out)
+	}
+}

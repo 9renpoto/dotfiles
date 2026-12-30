@@ -112,9 +112,16 @@ main `.gitconfig` is preserved and includes that file. On Unix the main config
 is rendered and `gh auth setup-git` is reapplied afterward; authenticate using
 `gh auth login` and run `mise run apply` again.
 
-`Skillsfile` is synchronized by the integration task on Unix and Windows. Only
-entries recorded by this setup are eligible for removal. Personal Codex skills
-live in `home/.agents/skills/`.
+`Skillsfile` is synchronized by the integration task on Unix and Windows and
+includes `frankchu91/elemental-agent-skills` (`design-principles`,
+`project-goals`, `empirical-research`). Only entries recorded by this setup
+are eligible for removal. `home/.agents/scripts/elemental.py` deploys to
+`~/.agents/scripts/elemental.py` and is copied into each matching installed
+user-scope skill's `scripts/elemental.py` during `sync-skills`. Personal
+shared skills under `home/.agents/skills/` retain `sync-agents-md`. Repository
+governance lives in [PRINCIPLES.md](PRINCIPLES.md), [GOALS.md](GOALS.md), and
+`docs/research/`, validated by
+`python3 home/.agents/scripts/elemental.py check . --strict`.
 
 ### Rex
 
@@ -182,8 +189,16 @@ ghq のルートなど端末固有の値を `[vars]` に設定します。Unix �
 設定元の `home/` を編集し、チェックアウト内で `mise run apply` を実行します。
 配置先の直接編集は次回の適用で上書きされる可能性があります。
 競合は確認してから必要に応じて `mise dot apply --force` で解消します。
-`Skillsfile` は Unix と Windows の統合タスクで同期されます。
-スキル同期で削除対象になるのは、この仕組みが管理したスキルだけです。
+`Skillsfile` は Unix と Windows の統合タスクで同期され、
+`frankchu91/elemental-agent-skills`（`design-principles`、`project-goals`、
+`empirical-research`）を含みます。削除対象になるのは、この仕組みが管理した
+スキルだけです。`home/.agents/scripts/elemental.py` は
+`~/.agents/scripts/elemental.py` へ配置され、`sync-skills` 実行時に該当する
+導入済みユーザースキルの `scripts/elemental.py` へコピーされます。
+`home/.agents/skills/` では `sync-agents-md` を維持します。このリポジトリの
+原則・目標・調査メモは [PRINCIPLES.md](PRINCIPLES.md)・[GOALS.md](GOALS.md)・
+`docs/research/` に置き、
+`python3 home/.agents/scripts/elemental.py check . --strict` で検証します。
 
 ### Rex
 
