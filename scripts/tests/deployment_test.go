@@ -330,6 +330,13 @@ func TestDeployment(t *testing.T) {
 			}
 		})
 	}
+	const elementalScript = ".agents/scripts/elemental.py"
+	wantElemental := read(t, filepath.Join(root, "home", elementalScript))
+	t.Run("deploy/"+elementalScript, func(t *testing.T) {
+		if !bytes.Equal(read(t, filepath.Join(home, elementalScript)), wantElemental) {
+			t.Fatalf("%s does not match source script", elementalScript)
+		}
+	})
 	if runtime.GOOS != "windows" {
 		contains(t, filepath.Join(home, ".gitconfig"), "~/.config/git/config")
 	}

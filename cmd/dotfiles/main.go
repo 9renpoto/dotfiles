@@ -329,10 +329,22 @@ func syncSkills(ctx context.Context, root string, output io.Writer) error {
 	if state == "" {
 		state = filepath.Join(home, ".local", "state")
 	}
-	return skills.Sync(ctx, home, filepath.Join(state, "mise-dotfiles", "installed-skills.tsv"), filepath.Join(home, ".agents", ".skill-lock.json"), desired, func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	runner := func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, name, args...)
 		return cmd.CombinedOutput()
-	}, output)
+	}
+	if err := skills.Sync(ctx, home, filepath.Join(state, "mise-dotfiles", "installed-skills.tsv"), filepath.Join(home, ".agents", ".skill-lock.json"), desired, runner, output); err != nil {
+		return err
+	}
+	return skills.SyncCompanionScripts(
+		ctx,
+		home,
+		"frankchu91/elemental-agent-skills",
+		filepath.Join(root, "home", ".agents", "scripts", "elemental.py"),
+		"scripts/elemental.py",
+		runner,
+		output,
+	)
 }
 
 func gitCredentials(ctx context.Context, stdout io.Writer, command commandRunner, lookPath func(string) (string, error)) error {

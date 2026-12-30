@@ -97,6 +97,48 @@ func Sync(ctx context.Context, home, statePath, lockPath string, desired []Desir
 	}()), 0o600)
 }
 
+func SyncCompanionScripts(ctx context.Context, home, repository, sourcePath, relDest string, command Command, output io.Writer) error {
+	if _, err := command(ctx, "gh", "skill", "list", "--help"); err != nil {
+		return nil
+	}
+	if relDest == "" || filepath.IsAbs(relDest) || strings.HasPrefix(relDest, "/") {
+		return fmt.Errorf("invalid companion script destination %q", relDest)
+	}
+	for _, part := range strings.Split(filepath.ToSlash(relDest), "/") {
+		if part == ".." {
+			return fmt.Errorf("invalid companion script destination %q", relDest)
+		}
+	}
+	data, err := os.ReadFile(sourcePath)
+	if err != nil {
+		return err
+	}
+	installed, err := ReadInstalled(ctx, command)
+	if err != nil {
+		fmt.Fprintf(output, "Could not list installed skills for companion script sync: %v\n", err)
+		return nil
+	}
+	cleanRel := filepath.FromSlash(relDest)
+	for _, item := range installed {
+		if item.Scope != "user" || !OwnedSkillPath(home, item.Path) {
+			continue
+		}
+		repo, err := SourceRepository(item.SourceURL)
+		if err != nil || repo != repository {
+			continue
+		}
+		root := filepath.Clean(item.Path)
+		dest := filepath.Join(root, cleanRel)
+		if !strings.HasPrefix(dest, root+string(filepath.Separator)) {
+			return fmt.Errorf("companion script destination %q escapes %q", relDest, item.Path)
+		}
+		if err := writeAtomic(dest, data, 0o755); err != nil {
+			fmt.Fprintf(output, "Could not copy companion script into %s: %v\n", dest, err)
+		}
+	}
+	return nil
+}
+
 func hasInstallDestination(flags []string) bool {
 	for _, flag := range flags {
 		name, _, _ := strings.Cut(flag, "=")
