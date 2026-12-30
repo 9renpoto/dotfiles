@@ -123,6 +123,26 @@ governance lives in [PRINCIPLES.md](PRINCIPLES.md), [GOALS.md](GOALS.md), and
 `docs/research/`, validated by
 `python3 home/.agents/scripts/elemental.py check . --strict`.
 
+For cloud development environments (such as Codex Cloud) where `mise`, Go,
+Homebrew, or authenticated `gh` may be unavailable, install just the shared
+skills, `elemental.py` checker, and `~/.codex/AGENTS.md` with the standalone
+POSIX `sh` script:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/9renpoto/dotfiles/main/scripts/install-skills.sh | sh
+# Install every entry in Skillsfile:
+curl -fsSL https://raw.githubusercontent.com/9renpoto/dotfiles/main/scripts/install-skills.sh | sh -s -- --all
+# Keep an existing ~/.codex/AGENTS.md:
+sh scripts/install-skills.sh --starter --no-agents-md
+```
+
+The default `--starter` mode installs `frankchu91/elemental-agent-skills`
+(`design-principles`, `project-goals`, `empirical-research`),
+`sync-agents-md`, `elemental.py` (under `~/.agents/scripts/` and each
+elemental skill's `scripts/`), and `~/.codex/AGENTS.md`. It uses
+`gh skill install` when authenticated and falls back to sparse Git checkout
+otherwise, leaving non-owned skills and shell/Git settings untouched.
+
 ### Rex
 
 Rex configuration lives in `home/.config/rex/init.lua` and deploys to
@@ -199,6 +219,25 @@ ghq のルートなど端末固有の値を `[vars]` に設定します。Unix �
 原則・目標・調査メモは [PRINCIPLES.md](PRINCIPLES.md)・[GOALS.md](GOALS.md)・
 `docs/research/` に置き、
 `python3 home/.agents/scripts/elemental.py check . --strict` で検証します。
+
+`mise`・Go・Homebrew・認証済み `gh` が使えないクラウド開発環境（Codex Cloud
+など）では、単体の POSIX `sh` スクリプトで共有スキル・`elemental.py`・
+`~/.codex/AGENTS.md` のみを展開できます。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/9renpoto/dotfiles/main/scripts/install-skills.sh | sh
+# Skillsfile の全エントリを導入する場合:
+curl -fsSL https://raw.githubusercontent.com/9renpoto/dotfiles/main/scripts/install-skills.sh | sh -s -- --all
+# 既存の ~/.codex/AGENTS.md を維持する場合:
+sh scripts/install-skills.sh --starter --no-agents-md
+```
+
+既定の `--starter` モードでは、`frankchu91/elemental-agent-skills`
+（`design-principles`、`project-goals`、`empirical-research`）・
+`sync-agents-md`・`elemental.py`（`~/.agents/scripts/` および各 elemental
+スキル配下の `scripts/`）・`~/.codex/AGENTS.md` を展開します。認証済みの
+`gh skill` が使える場合は優先し、使えない場合は sparse Git チェックアウトへ
+フォールバックします。非管理スキルやシェル・Git 設定には触れません。
 
 ### Rex
 
